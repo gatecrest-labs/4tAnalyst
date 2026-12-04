@@ -384,3 +384,170 @@ def test_no_feature_keywords_in_advisory_skips_feature_checks():
     assert finding.feature_status == "not_checked"
     assert finding.features_checked == []
     assert result.affected_features == []
+
+
+# ---------------------------------------------------------------------------
+# Parallel fleet scan + progress reporting
+# ---------------------------------------------------------------------------
+
+def _many_devices(prefix, n, patch):
+    return [{"name": f"{prefix}{i:02d}", "os_ver": "7", "mr": 4, "patch": patch} for i in range(n)]
+
+
+def test_parallel_scan_matches_serial_scan_and_preserves_order():
+    """Worker count must never change the findings or their ADOM/device order."""
+    devices = {
+        "ADOM-A": _many_devices("A", 7, patch=2) + _many_devices("AO", 3, patch=5),  # 5 = out of range
+        "ADOM-B": _many_devices("B", 6, patch=3),
+    }
+    client = FakeFMGClient(adoms=("ADOM-A", "ADOM-B"), devices_by_adom=devices)
+
+    serial = assess(_advisory(), client, _FakeHTTPClient(), kev_url="", max_workers=1)
+    parallel = assess(_advisory(), client, _FakeHTTPClient(), kev_url="", max_workers=6)
+
+    summarize = lambda r: [(f.device, f.adom, f.verdict, f.in_range) for f in r.findings]  # noqa: E731
+    expected_order = [d["name"] for adom in ("ADOM-A", "ADOM-B") for d in devices[adom]]
+    assert [f.device for f in serial.findings] == expected_order
+    assert summarize(parallel) == summarize(serial)
+    assert parallel.priority == serial.priority
+    assert parallel.warnings == serial.warnings
+
+
+def test_scan_concurrency_is_real_and_bounded_by_max_workers():
+    import threading
+
+    lock = threading.Lock()
+    state = {"now": 0, "peak": 0}
+
+    class _SlowClient(_FeatureCheckFMGClient):
+        def get_ssl_vpn_settings(self, device, vdom="root"):
+            with lock:
+                state["now"] += 1
+                state["peak"] = max(state["peak"], state["now"])
+            time.sleep(0.05)
+            with lock:
+                state["now"] -= 1
+            return {"status": "enable"}
+
+    client = _SlowClient(devices_by_adom={"OT-ADOM": _many_devices("FW", 16, patch=2)})
+    result = assess(_ssl_vpn_advisory(), client, _FakeHTTPClient(), kev_url="", max_workers=4)
+
+    assert len(result.findings) == 16
+    assert 1 < state["peak"] <= 4, f"peak concurrency {state['peak']} not in (1, 4]"
+
+
+def test_max_workers_below_one_is_clamped_to_serial():
+    client = FakeFMGClient(devices_by_adom={"OT-ADOM": _many_devices("FW", 3, patch=2)})
+    result = assess(_advisory(), client, _FakeHTTPClient(), kev_url="", max_workers=0)
+    assert [f.device for f in result.findings] == ["FW00", "FW01", "FW02"]
+
+
+def test_progress_reports_every_device_from_the_calling_thread():
+    import threading
+
+    client = FakeFMGClient(devices_by_adom={"OT-ADOM": _many_devices("FW", 9, patch=2)})
+    calls = []
+    caller = threading.get_ident()
+
+    def _progress(done, total, message):
+        calls.append((done, total, threading.get_ident()))
+
+    assess(_advisory(), client, _FakeHTTPClient(), kev_url="", max_workers=3, progress=_progress)
+
+    assert calls[0][:2] == (0, 9)                       # announced before any device finishes
+    assert [c[0] for c in calls] == list(range(0, 10))  # strictly 0..9, one tick per device
+    assert all(c[1] == 9 for c in calls)
+    assert {c[2] for c in calls} == {caller}            # never from a worker thread
+
+
+def test_progress_callback_failure_does_not_fail_the_scan():
+    client = FakeFMGClient(devices_by_adom={"OT-ADOM": _many_devices("FW", 4, patch=2)})
+
+    def _boom(done, total, message):
+        raise RuntimeError("progress sink is down")
+
+    result = assess(_advisory(), client, _FakeHTTPClient(), kev_url="", progress=_boom)
+    assert len(result.findings) == 4
+    assert all(f.verdict == "upgrade_required" for f in result.findings)
+
+
+def test_worker_exception_propagates_and_stops_queued_devices(monkeypatch):
+    import psirt.engine as engine
+
+    started = []
+    real = engine._evaluate_device
+
+    def _flaky(advisory, ranges, device_name, *args, **kwargs):
+        started.append(device_name)
+        if device_name == "FW00":
+            raise RuntimeError("unexpected evaluator bug")
+        time.sleep(0.02)
+        return real(advisory, ranges, device_name, *args, **kwargs)
+
+    monkeypatch.setattr(engine, "_evaluate_device", _flaky)
+    client = FakeFMGClient(devices_by_adom={"OT-ADOM": _many_devices("FW", 60, patch=2)})
+
+    import pytest
+    with pytest.raises(RuntimeError, match="unexpected evaluator bug"):
+        assess(_advisory(), client, _FakeHTTPClient(), kev_url="", max_workers=2)
+
+    # Failure must not let the remaining queue keep hitting FortiManager.
+    assert len(started) < 60
+
+
+# ---------------------------------------------------------------------------
+# Regressions found on the FG-IR-26-287 fleet scan
+# ---------------------------------------------------------------------------
+
+def _fg287_advisory():
+    return Advisory(
+        advisory_id="FG-IR-26-287",
+        cve_ids=["CVE-2026-142391"],
+        cvss_score=4.9,
+        fortinet_severity="Medium",
+        affected_ranges=[
+            AffectedRange(product="FortiOS", min_version="7.4.0",
+                          max_version="", fixed_version=""),
+        ],
+        description="Weakness in the FortiOS Web-Mode SSLVPN (SSL VPN Portal JavaScript).",
+        workaround_text='Virtual Patch "FG-VD-1.0day." is available. Alternately, Disable '
+                        "SSL VPN web mode (agentless VPN from 7.6.3 onwards) if not used.",
+    )
+
+
+class _SslOffIpsecOnClient(_FeatureCheckFMGClient):
+    def get_ipsec_phase1(self, device, vdom="root"):
+        return [{"name": "to-branch"}]        # IPsec active, as on nearly every device
+
+
+def test_ssl_vpn_off_with_ipsec_on_is_no_action_for_an_ssl_vpn_advisory():
+    """The advisory is about SSL VPN web mode only. A device with SSL VPN off must
+    be 'not exposed' even though IPsec is up (it used to count as exposed)."""
+    client = _SslOffIpsecOnClient(
+        ssl_vpn_status="disable",
+        devices_by_adom={"OT-ADOM": [{"name": "FW01", "os_ver": "7", "mr": 4, "patch": 2}]},
+    )
+    result = assess(_fg287_advisory(), client, _FakeHTTPClient(), kev_url="")
+    assert result.affected_features == ["ssl_vpn"]
+    finding = result.findings[0]
+    assert finding.verdict == "no_action"
+    assert finding.feature_status == "inactive"
+
+
+def test_time_budget_warning_not_raised_when_no_workaround_check_was_skipped():
+    """Past the deadline but the advisory's workaround isn't verifiable, so nothing
+    was skipped: no 'budget exceeded' warning and the scan is not marked degraded."""
+    client = _SslOffIpsecOnClient(
+        ssl_vpn_status="enable",
+        devices_by_adom={"OT-ADOM": [{"name": "FW01", "os_ver": "7", "mr": 4, "patch": 2},
+                                     {"name": "FW02", "os_ver": "7", "mr": 4, "patch": 3}]},
+    )
+    baseline = assess(_fg287_advisory(), client, _FakeHTTPClient(), kev_url="")
+    result = assess(_fg287_advisory(), client, _FakeHTTPClient(), kev_url="",
+                    workaround_check_deadline=time.monotonic() - 1.0)
+    # Identical to a scan with no deadline at all (degraded here comes only from the
+    # fake HTTP client failing advisory enrichment, not from the time budget).
+    assert result.degraded == baseline.degraded
+    assert result.warnings == baseline.warnings
+    assert not any("budget" in w.lower() for w in result.warnings)
+    assert {f.verdict for f in result.findings} == {"config_change_required"}

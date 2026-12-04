@@ -70,3 +70,60 @@ def test_usage_endpoint_accepts_admin_token(client):
                headers={"Authorization": "Bearer admintoken"},
                json={"session_id": "s3", "input_tokens": 200, "output_tokens": 100, "model": "default"})
     assert r.status_code == 204
+
+
+def _seed_report():
+    from psirt_mcp import server
+    server._assessment_cache["FG-IR-24-778"] = {
+        "advisory": {"advisory_id": "FG-IR-24-778", "cve_ids": [], "affected_ranges": []},
+        "findings": [
+            {"device": "FW-OT", "adom": "OT-ADOM", "product": "FortiOS",
+             "current_version": "7.4.2", "in_range": True, "workaround_status": "x",
+             "verdict": "upgrade_required", "reason": "r"},
+            {"device": "FW-GAS", "adom": "GAS-ADOM", "product": "FortiOS",
+             "current_version": "7.4.2", "in_range": True, "workaround_status": "x",
+             "verdict": "upgrade_required", "reason": "r"},
+        ],
+        "out_of_scope_products": [], "priority": "high", "priority_rationale": "x",
+        "kev_hit": False, "degraded": False, "warnings": [],
+    }
+    return server
+
+
+def test_psirt_report_route_requires_bearer(client):
+    c, _ = client
+    assert c.get("/api/psirt/FG-IR-24-778/report").status_code == 401
+    assert c.get("/api/psirt/FG-IR-24-778/report",
+                 headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_psirt_report_route_admin_gets_all_detail(client):
+    c, _ = client
+    server = _seed_report()
+    try:
+        r = c.get("/api/psirt/FG-IR-24-778/report?detail=all",
+                  headers={"Authorization": "Bearer admintoken"})
+        assert r.status_code == 200
+        assert "FW-OT" in r.text and "FW-GAS" in r.text
+    finally:
+        server._assessment_cache.pop("FG-IR-24-778", None)
+
+
+def test_psirt_report_route_restricted_token_scoped(client):
+    c, _ = client
+    server = _seed_report()
+    h = {"Authorization": "Bearer engtoken"}
+    try:
+        assert c.get("/api/psirt/FG-IR-24-778/report", headers=h).status_code == 200
+        assert c.get("/api/psirt/FG-IR-24-778/report?detail=all", headers=h).status_code == 403
+        assert c.get("/api/psirt/FG-IR-24-778/report?adom=GAS-ADOM", headers=h).status_code == 403
+        ok = c.get("/api/psirt/FG-IR-24-778/report?adom=OT-ADOM", headers=h)
+        assert ok.status_code == 200 and "FW-OT" in ok.text and "FW-GAS" not in ok.text
+    finally:
+        server._assessment_cache.pop("FG-IR-24-778", None)
+
+
+def test_psirt_report_route_missing_cache_is_404(client):
+    c, _ = client
+    r = c.get("/api/psirt/FG-IR-00-000/report", headers={"Authorization": "Bearer admintoken"})
+    assert r.status_code == 404

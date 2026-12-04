@@ -59,28 +59,68 @@ for it — never invent a value to make the call succeed.
 assess_fleet_exposure(advisory=<the dict parse_advisory returned>)
 ```
 
-`assess_fleet_exposure` runs the full fleet assessment on the server and
-returns a compact summary dict plus the rendered HTML as a string:
-- `html_content` — the full HTML report as a string (write this to disk locally)
-- `html_error` — set if rendering failed (call `render_psirt_report` to retry)
+A fleet scan can take tens of minutes, so it runs as a **background job on the
+server**. The call starts the scan (or attaches to one already running for the
+same advisory) and waits several minutes. It returns one of:
+
+- **`status: "complete"`** — the summary (fields below). If this exact advisory
+  was scanned recently the result is served from cache (`cached: true`); pass
+  `refresh=true` only if the engineer asks for a fresh scan.
+- **`status: "running"`** — **not a failure.** The scan is still going on the
+  server; `progress` gives `{done, total}` devices. Tell the engineer the
+  progress in one line, then **call `assess_fleet_exposure` again with the same
+  advisory** to keep waiting. It attaches to the running scan and never starts
+  a second one, so repeating it is safe. Keep going until `complete`.
+- **`{"error": ...}`** — the scan failed, or a different advisory's scan is
+  already running. Relay the message; do not retry blindly.
+
+The summary contains:
 - `verdict_counts` — dict of verdict → device count
 - `total_findings`, `priority`, `priority_rationale`, `kev_hit`, `degraded`, `warnings`
 - `affected_features` — list of feature/service keys detected in the advisory text
   (e.g. `["ssl_vpn", "radius"]`); empty list means no known features found
 - `feature_exposure_summary` — counts of `active`/`inactive`/`unknown` feature_status
   across findings where features were checked; empty if no features were detected
+- `status`, `cached`, `scan_seconds`, `completed_at`
 
-### Step 5 — Write the HTML report locally
-Use the Write tool to save `html_content` to the local workstation:
+The summary does **not** include the HTML; the full assessment is cached on the
+server for Step 5.
+
+### Step 5 — Render and write the HTML report locally
+Once `assess_fleet_exposure` returned `complete`, fetch the **summary** report
+(fleet totals, feature exposure, per-ADOM and per-firmware tables, and any
+devices needing manual check — no per-device rows):
+```
+render_psirt_report(advisory_id=<advisory_id from Step 4>)
+```
+Then use the Write tool to save the returned `html_content` locally:
 ```
 Write(
   file_path="output/PSIRT/<advisory_id>/<advisory_id>.html",
-  content=<html_content from Step 4>
+  content=<html_content from render_psirt_report>
 )
 ```
 Create the directory if needed. Report the saved path to the engineer.
 
-If `html_error` is set instead, call `render_psirt_report` to retry (see Step 6).
+**Device detail (only if the engineer asks to see individual devices):**
+- One ADOM: `render_psirt_report(advisory_id=..., adom="<ADOM name>")` — summary
+  plus that ADOM's device table. Save it as
+  `output/PSIRT/<advisory_id>/<advisory_id>-<ADOM>.html`.
+- ALL ADOMs: a full report is too large to pass through the conversation, so
+  download it straight to disk with the engineer's MCP bearer token (never echo
+  the token):
+  ```
+  curl -sS -f -H "Authorization: Bearer $TOKEN" \
+    "<server base URL>/api/psirt/<advisory_id>/report?detail=all" \
+    -o output/PSIRT/<advisory_id>/<advisory_id>-all-devices.html
+  ```
+  (`&adom=<name>` works there too.) Tokens restricted to certain ADOMs can only
+  fetch those ADOMs. If `render_psirt_report` returns a size-limit error, use
+  this route.
+
+If `render_psirt_report` returns `{"error": ...}` saying the scan is still
+running, go back to Step 4. If it says no assessment is cached (e.g. the server
+restarted), call `assess_fleet_exposure` again to repopulate it, then retry.
 
 ### Step 6 — Present the result
 Present in this order, verbatim (reformat into tables/headers, never alter
@@ -90,23 +130,14 @@ values):
 2. **Priority** — `priority` and `priority_rationale`, and call out
    `kev_hit` prominently if true.
 3. **Fleet summary** — `verdict_counts` table and `total_findings`.
-   If `verdict_counts` has any `upgrade_required` or `config_change_required`
-   entries, also list those specific devices by reading the HTML report.
+   Do not enumerate hundreds of devices in chat; point to the report's per-ADOM
+   table and offer ADOM or all-ADOM device detail (Step 5).
    If `affected_features` is non-empty, note which features were detected and
    summarise `feature_exposure_summary` (e.g. "3 devices have SSL-VPN active,
    2 inactive") so the engineer understands the feature-exposure context.
 4. **Local HTML report path** — show the path you wrote in Step 5.
 
-### Step 7 — Re-render (only if Step 4 html_error is set)
-If `assess_fleet_exposure` returned `html_error`, retry with the inline
-assessment. **Do not pass the full findings list** — use the compact
-summary returned by Step 4:
-```
-render_psirt_report(assessment=<the advisory/priority/findings structure>)
-```
-Then Write the returned `html_content` locally as in Step 5.
-
-### Step 8 — Record the decision
+### Step 7 — Record the decision
 For each device with a non-`no_action` verdict (or on engineer request for
 all), call `record_feedback` with:
 - `request_id` = the advisory ID

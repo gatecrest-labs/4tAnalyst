@@ -398,6 +398,65 @@ def create_router(
         )
         return JSONResponse({}, status_code=204)
 
+    # ---------- PSIRT report download (bearer-authenticated, no session) ----------
+
+    @router.get("/api/psirt/{advisory_id}/report")
+    async def psirt_report(
+        request: Request, advisory_id: str, detail: str = "summary", adom: str = ""
+    ) -> Any:
+        """Download a cached PSIRT report as HTML.
+
+        Lets a client save a large report (device detail for a big fleet) straight
+        to disk instead of passing it through the model's context. Bearer-token
+        authenticated. A token restricted to specific ADOMs may only request
+        device detail for those ADOMs.
+        """
+        auth = request.headers.get("authorization", "")
+        if not auth.startswith("Bearer "):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        supplied = auth.removeprefix("Bearer ").strip().encode()
+
+        from fwanalyst_server.context import token_registry
+
+        creds = _load_creds(creds_path)
+        server_cfg = creds.get("server", {})
+        allowed: list | None = None  # None = unrestricted
+        authed = False
+        primary = server_cfg.get("auth_token", "")
+        if primary and hmac.compare_digest(supplied, primary.encode()):
+            authed = True
+        else:
+            tokens = token_registry.get_tokens()
+            if tokens is None:
+                tokens = server_cfg.get("tokens", [])
+            for t in tokens:
+                if hmac.compare_digest(supplied, t.get("token", "").encode()):
+                    authed = True
+                    adoms = t.get("adoms", [])
+                    if "*" not in adoms:
+                        allowed = list(adoms)
+                    break
+        if not authed:
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        if server_cfg.get("adom_restriction", True) is False:
+            allowed = None
+        if allowed is not None:
+            if detail == "all" or (adom and adom not in allowed):
+                return JSONResponse(
+                    {"error": "token is not authorised for that ADOM scope"},
+                    status_code=403,
+                )
+
+        from psirt_mcp.server import build_report
+
+        result = build_report(advisory_id=advisory_id, detail=detail, adom=adom)
+        if "html_content" not in result:
+            msg = result.get("error", "report unavailable")
+            return JSONResponse(
+                {"error": msg}, status_code=409 if "still running" in msg else 404
+            )
+        return HTMLResponse(result["html_content"])
+
     return router
 
 

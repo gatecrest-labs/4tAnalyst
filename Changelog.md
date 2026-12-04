@@ -4,6 +4,28 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Unreleased] — 2026-12-03
+
+### Fixed
+
+#### `/analyze-psirt` fleet scans no longer drop the connection mid-call
+
+`assess_fleet_exposure` could run for many minutes and then fail with `transport dropped mid-call` on the client / `ASGI callable returned without completing response` on the server. What changed:
+
+- **The scan is now a background job, decoupled from the MCP request.** A 1,017-device fleet scan takes ~35 minutes, longer than any request/proxy/client timeout, and a dropped connection used to lose the result. `assess_fleet_exposure` now starts the scan (or attaches to one already running for the same advisory) and waits up to `psirt.wait_seconds` (default 420 s). It returns `status: "complete"` with the summary, or `status: "running"` with `progress` — *not* an error: the scan keeps running on the server and calling the tool again attaches to it. A finished scan is cached for `psirt.result_ttl_seconds` (default 3600 s) and served to repeat calls (`cached: true`); `refresh=true` forces a new scan. Only one scan runs at a time, a changed advisory never reuses another's result, a failed scan does not block retries, and the job thread never touches the MCP connection, so a dead client can no longer abort or lose a scan.
+- **Scan progress is logged for `journalctl`:** `psirt <id> started`, `psirt <id> <done>/<total>` every 25 devices, `done in <s>s`, and `failed` with a traceback.
+- `render_psirt_report(advisory_id=…)` now says when the scan is still running instead of reporting a missing cache.
+- The `/analyze-psirt` skill loops on `status: "running"` and no longer references `html_content`/`html_error` on the assess result.
+- **Per-device evaluation is now concurrent.** The scan was fully serial (ADOM → device → several FortiManager calls per in-range device). Devices are now evaluated through a bounded pool — `psirt.max_workers` in `credentials.yaml`, default **6**; set `1` for the old one-at-a-time behaviour. Findings keep the same ADOM/device order and the same verdicts regardless of worker count. A worker exception still aborts the scan, and queued devices are cancelled rather than left hitting FortiManager.
+- **Progress notifications.** The tool now emits MCP `notifications/progress` (devices done / total) when the caller supplied a progress token, and the notifications also keep the connection from looking idle to intermediate proxies. Progress is best-effort and can never fail a scan.
+- **MCP requests get their own timeout ceiling.** The 540 s request-timeout middleware was cancelling long MCP tool calls mid-stream. The MCP app now uses `FW_ANALYST_MCP_TIMEOUT` (default 1800 s, `0` disables).
+- **The PSIRT report is a summary by default.** A 1,000-device detail report is ~650 KB — too large to relay through the model. `render_psirt_report` now returns fleet totals, feature exposure, a per-ADOM table, a firmware-version table and the devices needing manual check, with no per-device rows. Pass `adom="<name>"` for that ADOM's devices, or fetch every device with `GET /api/psirt/<advisory_id>/report?detail=all` (bearer token; `&adom=` also works; ADOM-restricted tokens are limited to their ADOMs) and save it straight to disk. Inline responses over `psirt.max_inline_report_bytes` (default 200000) are refused with a pointer to that route.
+- **Generic "VPN" no longer implies IPsec.** An advisory that only said "SSL VPN" was also checked for IPsec, so a device with SSL-VPN off but IPsec on was never downgraded to "No changes required". The bare "VPN" keyword is now ignored when a specific VPN feature is named.
+- **The "workaround verification time budget exceeded" warning/degraded flag only appears when a check was actually skipped.**
+- `assess_fleet_exposure` no longer returns `html_content`; it caches the assessment server-side and `render_psirt_report(advisory_id=…)` renders it (the inline `assessment` argument still works).
+
+---
+
 ## [Unreleased] — 2026-11-25
 
 ### Added

@@ -280,8 +280,15 @@ def main() -> None:
         mcp_app = rate_limit(mcp_app, max_requests, window)
 
     mcp_app = require_bearer(mcp_app, _auth_token(), creds)
-    timeout = float(os.getenv("FW_ANALYST_REQUEST_TIMEOUT", "540"))
-    mcp_app = request_timeout(mcp_app, timeout)
+    # MCP tool calls (e.g. fleet-wide PSIRT scans) are intentionally
+    # long-running.  The per-request timeout is meant for short admin/lookup
+    # requests; use a separate, much larger ceiling for the MCP app so the
+    # middleware never fires mid-tool-call and corrupts the SSE response stream.
+    # Set FW_ANALYST_MCP_TIMEOUT=0 in the env file to disable entirely.
+    mcp_timeout_raw = os.getenv("FW_ANALYST_MCP_TIMEOUT", "1800")
+    mcp_timeout = float(mcp_timeout_raw) if mcp_timeout_raw != "0" else float("inf")
+    if mcp_timeout != float("inf"):
+        mcp_app = request_timeout(mcp_app, mcp_timeout)
 
     # ---------- Admin web app (graceful degradation) ----------
     web_admin = creds.get("web_admin", {})
