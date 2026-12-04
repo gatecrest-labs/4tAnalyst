@@ -16,6 +16,8 @@ from __future__ import annotations
 import dataclasses
 import re
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 from psirt.enrich import enrich_advisory
@@ -31,6 +33,12 @@ from psirt.workaround_checks import check_workaround, match_workaround_pattern
 
 _SUPPORTED_PRODUCTS = {"fortios", "fortigate", "fortimanager"}
 _VERSION_EXTRACT = re.compile(r"\d+\.\d+\.\d+")
+
+# Concurrent per-device evaluations during a fleet scan. Each in-range device
+# costs several serial FortiManager calls, so the scan is latency-bound and a
+# modest pool cuts wall-clock time substantially without hammering the FMG.
+# Overridable per deployment via credentials.yaml psirt.max_workers.
+DEFAULT_MAX_WORKERS = 6
 
 
 def _fmg_version(raw: str) -> str:
@@ -79,6 +87,7 @@ def _evaluate_device(
     fmg_client: Any,
     skip_workaround_check: bool = False,
     affected_features: "list[str] | None" = None,
+    skipped_out: "list[bool] | None" = None,
 ) -> DeviceFinding:
     if not firmware:
         return DeviceFinding(
@@ -181,6 +190,11 @@ def _evaluate_device(
         )
 
     if skip_workaround_check:
+        # Tell the caller a verification was *actually* skipped (only reached
+        # when the advisory's workaround is verifiable), so a time-budget
+        # warning is raised only when it cost something.
+        if skipped_out is not None:
+            skipped_out.append(True)
         return DeviceFinding(
             device=device_name, adom=adom, product=product_label,
             current_version=firmware, in_range=True,
@@ -253,6 +267,8 @@ def assess(
     kev_url: str,
     extra_fmg_clients: "list[tuple[str, Any]] | None" = None,
     workaround_check_deadline: "float | None" = None,
+    max_workers: int = DEFAULT_MAX_WORKERS,
+    progress: "Callable[[int, int, str], None] | None" = None,
 ) -> PsirtAssessment:
     """
     Main entry point. Enriches the advisory, scans every ADOM/device the
@@ -264,6 +280,15 @@ def assess(
         fmg_client: FortiManager client (live or fake).
         http_client: HTTP client for enrichment (httpx.Client or fake).
         kev_url:    CISA KEV catalog URL (empty string disables KEV check).
+        max_workers: Upper bound on concurrent per-device evaluations (each
+                    in-range device costs several serial FortiManager calls,
+                    so a fleet scan is latency-bound). Values < 1 are treated
+                    as 1. Findings are returned in the same ADOM/device order
+                    regardless of completion order.
+        progress:   Optional callback progress(done, total, message), invoked
+                    only from the calling thread (never from a worker), so it
+                    need not be thread-safe. Exceptions it raises are
+                    swallowed — progress reporting must never fail a scan.
 
     Returns:
         PsirtAssessment with findings, priority, and warnings.
@@ -317,7 +342,6 @@ def assess(
             ))
 
     # Evaluate every FortiGate device in every ADOM.
-    _budget_exceeded = False
     if fortios_ranges:
         try:
             adoms = [a.get("name", "") for a in fmg_client.get_adoms() if isinstance(a, dict)]
@@ -325,6 +349,10 @@ def assess(
             degraded = True
             warnings.append(f"Could not list ADOMs: {exc}")
             adoms = []
+
+        # Phase 1 (serial, cheap): enumerate devices. A per-ADOM failure
+        # degrades the assessment but never aborts the scan.
+        work: list[tuple[str, dict]] = []
         for adom in adoms:
             try:
                 devices = fmg_client.get_devices(adom)
@@ -332,25 +360,74 @@ def assess(
                 degraded = True
                 warnings.append(f"Could not list devices in ADOM {adom!r}: {exc}")
                 continue
-            for d in devices:
-                if not isinstance(d, dict):
-                    continue
-                name = d.get("name", "")
-                firmware = _device_firmware(d)
-                if (not _budget_exceeded
-                        and workaround_check_deadline is not None
-                        and time.monotonic() > workaround_check_deadline):
-                    _budget_exceeded = True
-                    degraded = True
-                    warnings.append(
-                        "Workaround verification time budget exceeded; "
-                        "remaining devices marked for manual review."
-                    )
-                findings.append(_evaluate_device(
-                    advisory, fortios_ranges, name, adom, "FortiOS", firmware, fmg_client,
-                    skip_workaround_check=_budget_exceeded,
-                    affected_features=affected_features,
-                ))
+            work.extend((adom, d) for d in devices if isinstance(d, dict))
+
+        # Phase 2 (bounded-parallel): evaluate each device. Out-of-range
+        # devices return immediately; in-range ones issue several serial
+        # FortiManager calls (VDOM list + per-VDOM feature reads), which is
+        # what makes a large fleet slow when done one device at a time.
+        def _evaluate_one(item: tuple[str, dict]) -> tuple[DeviceFinding, bool]:
+            adom, d = item
+            # Evaluated at task start, so once the deadline passes every
+            # not-yet-started device skips its workaround API calls.
+            over_budget = (
+                workaround_check_deadline is not None
+                and time.monotonic() > workaround_check_deadline
+            )
+            skipped: list[bool] = []
+            finding = _evaluate_device(
+                advisory, fortios_ranges, d.get("name", ""), adom, "FortiOS",
+                _device_firmware(d), fmg_client,
+                skip_workaround_check=over_budget,
+                affected_features=affected_features,
+                skipped_out=skipped,
+            )
+            # True only if a workaround verification was really skipped — being
+            # past the deadline is not a problem for an advisory with nothing
+            # verifiable (or for a device that never reaches the check).
+            return finding, bool(skipped)
+
+        def _report(done: int, message: str) -> None:
+            if progress is None:
+                return
+            try:
+                progress(done, len(work), message)
+            except Exception:
+                pass
+
+        _report(0, f"Evaluating {len(work)} devices")
+        results: list[tuple[DeviceFinding, bool] | None] = [None] * len(work)
+        budget_exceeded = False
+        if work:
+            with ThreadPoolExecutor(max_workers=max(1, int(max_workers))) as pool:
+                futures = {pool.submit(_evaluate_one, item): i for i, item in enumerate(work)}
+                done = 0
+                try:
+                    for fut in as_completed(futures):
+                        i = futures[fut]
+                        results[i] = fut.result()  # re-raises a worker's exception
+                        done += 1
+                        _report(done, f"{done}/{len(work)} devices (last: {work[i][1].get('name', '')})")
+                except BaseException:
+                    # Don't leave queued devices running after a failure.
+                    for f in futures:
+                        f.cancel()
+                    raise
+
+        # Every future has completed here (an exception would have propagated
+        # above), so no slot is None; the guard just keeps the loop total.
+        for res in results:
+            if res is None:
+                continue
+            finding, over_budget = res
+            findings.append(finding)
+            budget_exceeded = budget_exceeded or over_budget
+        if budget_exceeded:
+            degraded = True
+            warnings.append(
+                "Workaround verification time budget exceeded; "
+                "remaining devices marked for manual review."
+            )
 
     any_in_range = any(f.in_range for f in findings)
 

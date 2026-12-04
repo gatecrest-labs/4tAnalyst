@@ -798,3 +798,41 @@ def test_feature_description_new_features():
     assert feature_description("antivirus") == "Antivirus"
     assert feature_description("webfilter") == "Web filtering"
     assert feature_description("app_control") == "Application control"
+
+
+# ---------------------------------------------------------------------------
+# Generic "VPN" is ambiguous only when the text doesn't say which VPN
+# ---------------------------------------------------------------------------
+
+_FG_287_TEXT = (
+    "Improperly Implemented Security Check for Standard vulnerability [CWE-358] in the "
+    "FortiOS Web-Mode SSLVPN may allow a remote unauthenticated attacker to hijack a user "
+    "session via a Global Scope Override in the SSL VPN Portal JavaScript. "
+    'Virtual Patch named "FG-VD-10009644.0day." is available in FMWP db update 26.082 '
+    "Alternately, Disable SSL VPN web mode (agentless VPN from 7.6.3 onwards) if it is "
+    "not actively used."
+)
+
+
+def test_ssl_vpn_advisory_with_agentless_vpn_alias_does_not_imply_ipsec():
+    """Regression: 'SSL VPN web mode (agentless VPN ...)' made every device 'exposed'
+    because the stray 'VPN' also implied IPsec, which is active almost everywhere."""
+    assert detect_affected_features(_FG_287_TEXT) == ["ssl_vpn"]
+
+
+def test_explicit_ipsec_with_generic_vpn_implies_only_ipsec():
+    features = detect_affected_features("A flaw in the IPsec VPN daemon")
+    assert features == ["ipsec"]
+
+
+def test_explicit_ssl_vpn_and_ipsec_both_detected():
+    features = detect_affected_features("SSL-VPN and IPsec tunnels are affected; VPN users")
+    assert features == ["ssl_vpn", "ipsec"]
+
+
+def test_bare_vpn_still_implies_both():
+    assert detect_affected_features("A buffer overflow in the VPN daemon") == ["ssl_vpn", "ipsec"]
+
+
+def test_generic_vpn_keeps_its_position_among_other_features():
+    assert detect_affected_features("VPN and BGP") == ["ssl_vpn", "ipsec", "bgp"]

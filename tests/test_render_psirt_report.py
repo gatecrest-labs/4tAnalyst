@@ -144,3 +144,51 @@ def test_render_psirt_html_feature_column_dash_when_not_checked():
     )
     html = render_psirt_html(payload)
     assert "—" in html
+
+
+def _fleet_payload():
+    findings = []
+    for adom, n in (("OT-ADOM", 3), ("GAS-ADOM", 2)):
+        for i in range(n):
+            findings.append({
+                "device": f"{adom}-FW{i:02d}", "adom": adom, "product": "FortiOS",
+                "current_version": "7.4.2", "in_range": True,
+                "workaround_status": "not_in_place",
+                "verdict": "upgrade_required", "reason": "affected",
+                "features_checked": ["ssl_vpn"], "feature_status": "active",
+            })
+    findings.append({
+        "device": "GAS-ADOM-ODD", "adom": "GAS-ADOM", "product": "FortiOS",
+        "current_version": "7.2.1", "in_range": True, "workaround_status": "unknown",
+        "verdict": "unknown_needs_manual_check", "reason": "FMG timeout",
+    })
+    return _payload(findings=findings)
+
+
+def test_summary_has_totals_and_no_device_rows():
+    html = render_psirt_html(_fleet_payload(), detail="summary")
+    assert "Fleet Summary" in html
+    assert "6 devices assessed" in html
+    assert "By ADOM" in html and "OT-ADOM" in html
+    assert "OT-ADOM-FW00" not in html           # no per-device rows
+    assert "GAS-ADOM-ODD" in html               # manual-check devices are listed
+    assert "Summary report" in html
+
+
+def test_adom_detail_lists_only_that_adom():
+    html = render_psirt_html(_fleet_payload(), detail="adom", adom="OT-ADOM")
+    assert "OT-ADOM-FW00" in html
+    assert "GAS-ADOM-FW00" not in html
+    assert "ADOM OT-ADOM (3 devices)" in html
+
+
+def test_all_detail_is_default_and_lists_every_device():
+    html = render_psirt_html(_fleet_payload())
+    assert "OT-ADOM-FW00" in html and "GAS-ADOM-FW01" in html
+
+
+def test_adom_detail_requires_adom_name():
+    with pytest.raises(ValueError):
+        render_psirt_html(_fleet_payload(), detail="adom")
+    with pytest.raises(ValueError):
+        render_psirt_html(_fleet_payload(), detail="bogus")

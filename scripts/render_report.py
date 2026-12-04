@@ -828,13 +828,127 @@ def _psirt_feature_cell(f: dict) -> str:
     return '<td><span class="badge feat-unknown">Unknown</span></td>'
 
 
+_PSIRT_MANUAL_LIST_CAP = 100
+
+
+def _psirt_summary_section(findings: list) -> str:
+    """Fleet-wide summary tables computed from the finding dicts."""
+    from collections import Counter
+
+    if not findings:
+        return ""
+    verdict_order = list(_PSIRT_VERDICT_LABELS)
+    total = len(findings)
+
+    def _badge(v: str) -> str:
+        return (
+            f'<span class="badge {_PSIRT_VERDICT_CLASSES.get(v, "verdict-unknown")}">'
+            f"{esc(_PSIRT_VERDICT_LABELS.get(v, v))}</span>"
+        )
+
+    totals = Counter(f.get("verdict", "") for f in findings)
+    verdict_rows = "".join(
+        f"<tr><td>{_badge(v)}</td><td>{totals[v]}</td></tr>"
+        for v in verdict_order + sorted(set(totals) - set(verdict_order))
+        if totals.get(v)
+    )
+    in_range = sum(1 for f in findings if f.get("in_range"))
+
+    status = Counter(
+        f.get("feature_status", "") or "unknown"
+        for f in findings if f.get("features_checked")
+    )
+    feature_rows = "".join(
+        f"<tr><td>{label}</td><td>{status[k]}</td></tr>"
+        for k, label in (("active", "Exposed (feature active)"),
+                         ("inactive", "Not exposed (feature inactive)"),
+                         ("unknown", "Unknown"))
+        if status.get(k)
+    )
+    feature_block = (
+        "<h3>Feature exposure (in-range devices)</h3><table><thead><tr>"
+        f"<th>Status</th><th>Devices</th></tr></thead><tbody>{feature_rows}</tbody></table>"
+        if feature_rows else ""
+    )
+
+    by_adom: dict = {}
+    for f in findings:
+        by_adom.setdefault(f.get("adom", "") or "(none)", Counter())[f.get("verdict", "")] += 1
+    adom_head = "".join(f"<th>{esc(_PSIRT_VERDICT_LABELS.get(v, v))}</th>" for v in verdict_order)
+    adom_rows = "".join(
+        f"<tr><td>{esc(a)}</td><td>{sum(c.values())}</td>"
+        + "".join(f"<td>{c.get(v, 0)}</td>" for v in verdict_order) + "</tr>"
+        for a, c in sorted(by_adom.items())
+    )
+
+    versions = Counter(
+        (f.get("product", ""), f.get("current_version", ""), bool(f.get("in_range")),
+         f.get("verdict", ""))
+        for f in findings
+    )
+    version_rows = "".join(
+        f"<tr><td>{esc(p)}</td><td>{esc(v)}</td><td>{'Yes' if r else 'No'}</td>"
+        f"<td>{_badge(vd)}</td><td>{n}</td></tr>"
+        for (p, v, r, vd), n in sorted(versions.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][3]))
+    )
+
+    manual = [f for f in findings if f.get("verdict") == "unknown_needs_manual_check"]
+    manual_block = ""
+    if manual:
+        shown = manual[:_PSIRT_MANUAL_LIST_CAP]
+        rows = "".join(
+            f"<tr><td><code>{esc(f.get('device',''))}</code></td><td>{esc(f.get('adom',''))}</td>"
+            f"<td>{esc(f.get('current_version',''))}</td><td>{esc(f.get('reason',''))}</td></tr>"
+            for f in shown
+        )
+        more = (
+            f"<p><em>Showing {len(shown)} of {len(manual)}; request ADOM detail for the rest.</em></p>"
+            if len(manual) > len(shown) else ""
+        )
+        manual_block = (
+            f"<h3>Devices needing manual check ({len(manual)})</h3><table><thead><tr>"
+            "<th>Device</th><th>ADOM</th><th>Version</th><th>Reason</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table>{more}"
+        )
+
+    return (
+        '<section class="section"><h2>Fleet Summary</h2>'
+        f"<p>{total} devices assessed; {in_range} in an affected version range.</p>"
+        "<table><thead><tr><th>Verdict</th><th>Devices</th></tr></thead>"
+        f"<tbody>{verdict_rows}</tbody></table>"
+        f"{feature_block}"
+        "<h3>By ADOM</h3><table><thead><tr><th>ADOM</th><th>Devices</th>"
+        f"{adom_head}</tr></thead><tbody>{adom_rows}</tbody></table>"
+        "<h3>By firmware version</h3><table><thead><tr><th>Product</th><th>Version</th>"
+        "<th>In range</th><th>Verdict</th><th>Devices</th></tr></thead>"
+        f"<tbody>{version_rows}</tbody></table>"
+        f"{manual_block}</section>"
+    )
+
+
 def render_psirt_html(
     data: dict,
     generated_at: str = "",
     model: str = "",
     cost_usd: str = "",
+    detail: str = "all",
+    adom: str = "",
 ) -> str:
-    """Render a PSIRT advisory assessment as an HTML report."""
+    """Render a PSIRT advisory assessment as an HTML report.
+
+    ``detail`` controls the per-device table, which dominates report size on a
+    large fleet (~650 KB for 1,000 devices):
+
+    - ``"all"`` (default): summary plus every device.
+    - ``"summary"``: summary only (verdict/feature/ADOM/version tables and the
+      devices needing manual check) -- no per-device table.
+    - ``"adom"``: summary plus the device table for the single ADOM ``adom``.
+    """
+    if detail not in ("all", "summary", "adom"):
+        raise ValueError(f"detail must be 'all', 'summary' or 'adom', got {detail!r}")
+    if detail == "adom" and not adom:
+        raise ValueError("detail='adom' requires an adom name")
+    all_findings = data.get("findings", [])
     adv = data.get("advisory", {})
     advisory_id = esc(adv.get("advisory_id", ""))
     advisory_url = esc(adv.get("advisory_url", ""))
@@ -850,6 +964,12 @@ def render_psirt_html(
         for r in adv.get("affected_ranges", [])
     )
 
+    workaround_note_text = (
+        f'<strong>Workaround:</strong> {esc(adv.get("workaround_text",""))}'
+        if adv.get("workaround_text") else ""
+    )
+    workaround_note = f"<p>{workaround_note_text}</p>" if workaround_note_text else ""
+
     finding_rows = "".join(
         (
             f"<tr><td><code>{esc(f.get('device',''))}</code></td>"
@@ -863,8 +983,38 @@ def render_psirt_html(
             f"{esc(_PSIRT_VERDICT_LABELS.get(f.get('verdict',''), f.get('verdict','')))}</span></td>"
             f"<td>{esc(f.get('reason',''))}</td></tr>"
         )
-        for f in data.get("findings", [])
+        for f in (
+            all_findings if detail == "all"
+            else [x for x in all_findings if x.get("adom") == adom] if detail == "adom"
+            else []
+        )
     )
+    summary_section = _psirt_summary_section(all_findings)
+    if detail == "all":
+        findings_title = f"Fleet Findings ({len(all_findings)} devices)"
+    elif detail == "adom":
+        n = sum(1 for x in all_findings if x.get("adom") == adom)
+        findings_title = f"Device Findings — ADOM {esc(adom)} ({n} devices)"
+    else:
+        findings_title = ""
+    if findings_title:
+        findings_section = f"""<section class="section">
+  <h2>{findings_title}</h2>
+  {workaround_note}
+  <table>
+    <thead><tr><th>Device</th><th>ADOM</th><th>Product</th><th>Version</th>
+      <th>In Range</th><th>Features</th><th>Workaround</th><th>Verdict</th><th>Reason</th></tr></thead>
+    <tbody>{finding_rows}</tbody>
+  </table>
+</section>"""
+    else:
+        findings_section = (
+            '<section class="section"><p><em>Summary report: per-device rows are '
+            "omitted. Request device detail for one ADOM or for all ADOMs to "
+            "list individual devices.</em></p>"
+            + (f"<p>{workaround_note_text}</p>" if workaround_note_text else "")
+            + "</section>"
+        )
 
     affected_features = data.get("affected_features", [])
     if affected_features:
@@ -922,12 +1072,6 @@ def render_psirt_html(
             f'{esc(adv.get("exploited_in_wild_text",""))}</p>'
         )
 
-    workaround_note = ""
-    if adv.get("workaround_text"):
-        workaround_note = (
-            f'<p><strong>Workaround:</strong> {esc(adv.get("workaround_text",""))}</p>'
-        )
-
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <title>PSIRT Assessment: {advisory_id}</title>
@@ -975,15 +1119,9 @@ th{{background:#f8f8f8}}
 
 {feature_section}
 
-<section class="section">
-  <h2>Fleet Findings</h2>
-  {workaround_note}
-  <table>
-    <thead><tr><th>Device</th><th>ADOM</th><th>Product</th><th>Version</th>
-      <th>In Range</th><th>Features</th><th>Workaround</th><th>Verdict</th><th>Reason</th></tr></thead>
-    <tbody>{finding_rows}</tbody>
-  </table>
-</section>
+{summary_section}
+
+{findings_section}
 
 {out_of_scope_section}
 

@@ -41,7 +41,8 @@ _KEYWORD_TO_FEATURE: list[tuple[str, str]] = [
     # IPsec
     ("IPsec",               "ipsec"),
     ("IKE",                 "ipsec"),
-    # Generic "VPN" is ambiguous — check both SSL-VPN and IPsec
+    # Generic "VPN" is ambiguous — check both SSL-VPN and IPsec — but only when
+    # the text names neither explicitly (see detect_affected_features).
     ("VPN",                 "ssl_vpn"),
     ("VPN",                 "ipsec"),
     # ZTNA
@@ -108,10 +109,28 @@ def detect_affected_features(text: str) -> list[str]:
     seen: set[str] = set()
     result: list[str] = []
     t = text or ""
+
+    def _pattern(keyword: str) -> str:
+        return _KEYWORD_RE_OVERRIDE.get(keyword, rf"\b{re.escape(keyword)}\b")
+
+    # A bare "VPN" is ambiguous only when the advisory doesn't say which VPN.
+    # If it names SSL VPN and/or IPsec explicitly, a stray "VPN" (e.g. the
+    # "agentless VPN" alias in "SSL VPN web mode (agentless VPN …)") refers to
+    # that one — implying IPsec as well would mark nearly every device exposed
+    # (IPsec is active almost everywhere) and defeat the "all features inactive
+    # → no action" downgrade for devices that simply have SSL VPN switched off.
+    explicit_vpn = any(
+        re.search(_pattern(kw), t, re.IGNORECASE)
+        for kw, key in _KEYWORD_TO_FEATURE
+        if key in ("ssl_vpn", "ipsec") and kw != "VPN"
+    )
+
     for keyword, feature_key in _KEYWORD_TO_FEATURE:
         if feature_key in seen:
             continue
-        pattern = _KEYWORD_RE_OVERRIDE.get(keyword, rf"\b{re.escape(keyword)}\b")
+        if keyword == "VPN" and explicit_vpn:
+            continue
+        pattern = _pattern(keyword)
         if re.search(pattern, t, re.IGNORECASE):
             seen.add(feature_key)
             result.append(feature_key)
