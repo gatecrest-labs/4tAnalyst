@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4tAnalyst – How it works</title>
+<style>
+  :root { --ink:#1f2933; --muted:#52606d; --line:#9aa5b1; --bg:#ffffff; --panel:#f5f7fa;
+          --client:#e3f0ff; --server:#e6f6ec; --fmg:#fff3dc; --ai:#f0e8ff; --ok:#1e7d46; --bad:#b42318; }
+  body { font:15px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif; color:var(--ink); background:var(--bg); margin:0; padding:24px; }
+  .wrap { max-width:1100px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 16px; }
+  svg { width:100%; height:auto; border:1px solid #e4e7eb; border-radius:8px; background:#fff; }
+  svg text { font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif; fill:var(--ink); }
+  .t { font-size:14px; font-weight:600; } .s { font-size:12px; fill:var(--muted); } .l { font-size:11.5px; fill:var(--muted); }
+  .box { stroke:var(--line); stroke-width:1.5; rx:10; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+  .card { background:var(--panel); border-radius:8px; padding:12px 16px; }
+  .card h2 { font-size:15px; margin:0 0 6px; }
+  .card ul { margin:0; padding-left:18px; } .card li { margin:3px 0; }
+  .note { font-size:13px; color:var(--muted); margin-top:12px; }
+  @media (max-width:760px){ .grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>4tAnalyst – how it works</h1>
+  <p class="sub">The AI orchestrates; deterministic code computes. Everything toward FortiManager is read-only.</p>
+
+  <svg viewBox="0 0 1060 470" role="img" aria-label="Architecture: engineer workstation with AI client connects over MCP to the 4tAnalyst server inside the network, which queries FortiManager and the zone policy API read-only. The AI client separately calls the model provider.">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" fill="#52606d"/>
+      </marker>
+    </defs>
+
+    <!-- Trust zone: internal network -->
+    <rect x="300" y="20" width="750" height="430" rx="14" fill="none" stroke="#9aa5b1" stroke-dasharray="6 5"/>
+    <text x="316" y="42" class="s">Internal network</text>
+
+    <!-- Client -->
+    <rect class="box" x="20" y="150" width="230" height="130" fill="var(--client)"/>
+    <text x="40" y="180" class="t">Engineer workstation</text>
+    <text x="40" y="202" class="s">AI client of choice</text>
+    <text x="40" y="220" class="s">(Claude Code, or any MCP client)</text>
+    <text x="40" y="246" class="s">Slash commands:</text>
+    <text x="40" y="263" class="s">/analyze-request, /check-policy …</text>
+
+    <!-- AI model -->
+    <rect class="box" x="20" y="340" width="230" height="90" fill="var(--ai)"/>
+    <text x="40" y="370" class="t">AI model provider</text>
+    <text x="40" y="392" class="s">Bedrock / Anthropic / self-hosted</text>
+    <text x="40" y="410" class="s">(inference path: decision pending)</text>
+
+    <!-- Server -->
+    <rect class="box" x="330" y="60" width="400" height="360" fill="var(--server)"/>
+    <text x="350" y="88" class="t">4tAnalyst server (port 8000)</text>
+    <text x="350" y="106" class="s">One process · MCP over streamable-HTTP · path /mcp</text>
+
+    <rect x="350" y="124" width="360" height="52" rx="8" fill="#fff" stroke="var(--line)"/>
+    <text x="364" y="146" class="t" style="font-size:13px">1. Bearer token check</text>
+    <text x="364" y="164" class="s">Fail-closed · per-engineer tokens · rate limited</text>
+
+    <rect x="350" y="186" width="360" height="52" rx="8" fill="#fff" stroke="#1e7d46" stroke-width="2"/>
+    <text x="364" y="208" class="t" style="font-size:13px">2. ADOM guard</text>
+    <text x="364" y="226" class="s">Token → allowed ADOM set, enforced on every tool call</text>
+
+    <rect x="350" y="248" width="360" height="62" rx="8" fill="#fff" stroke="var(--line)"/>
+    <text x="364" y="270" class="t" style="font-size:13px">3. Tools (47)</text>
+    <text x="364" y="288" class="s">Planner (verdict, coverage, insertion, CLI) · FortiManager</text>
+    <text x="364" y="303" class="s">queries · zone policy · standards · intake · feedback</text>
+
+    <rect x="350" y="320" width="360" height="82" rx="8" fill="#fff" stroke="var(--line)"/>
+    <text x="364" y="342" class="t" style="font-size:13px">Output</text>
+    <text x="364" y="360" class="s">Plan + FortiGate CLI + HTML report for the ticket.</text>
+    <text x="364" y="378" class="s">Nothing is pushed to FortiManager or a device —</text>
+    <text x="364" y="394" class="s">engineers apply changes through normal change control.</text>
+
+    <!-- FortiManager -->
+    <rect class="box" x="810" y="60" width="220" height="230" fill="var(--fmg)"/>
+    <text x="830" y="88" class="t">FortiManager</text>
+    <text x="830" y="106" class="s">JSON-RPC, read-only API key</text>
+    <text x="830" y="124" class="s">Primary + secondary failover</text>
+    <rect x="830" y="140" width="180" height="32" rx="6" fill="#fff" stroke="#1e7d46" stroke-width="2"/>
+    <text x="842" y="161" class="s" style="fill:#1e7d46;font-weight:600">OT-ADOM  (allowed)</text>
+    <rect x="830" y="180" width="180" height="32" rx="6" fill="#fff" stroke="#1e7d46" stroke-width="2"/>
+    <text x="842" y="201" class="s" style="fill:#1e7d46;font-weight:600">… other allowed ADOMs</text>
+    <rect x="830" y="220" width="180" height="32" rx="6" fill="#f3f4f6" stroke="#b42318" stroke-dasharray="4 3"/>
+    <text x="842" y="241" class="s" style="fill:#b42318;font-weight:600">IT-ADOM  (blocked)</text>
+    <text x="830" y="274" class="l">Example only – set per token</text>
+
+    <!-- Zone API -->
+    <rect class="box" x="810" y="320" width="220" height="82" fill="var(--panel)"/>
+    <text x="830" y="348" class="t">4THealth zone API</text>
+    <text x="830" y="366" class="s">Live zone verdicts</text>
+    <text x="830" y="382" class="s">(read-only)</text>
+
+    <!-- Arrows -->
+    <line x1="250" y1="195" x2="328" y2="195" stroke="#52606d" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+    <text x="256" y="185" class="l">MCP</text>
+    <text x="256" y="217" class="l">+ token</text>
+
+    <line x1="135" y1="282" x2="135" y2="338" stroke="#52606d" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+    <text x="146" y="314" class="l">prompts + tool results</text>
+
+    <line x1="730" y1="215" x2="808" y2="170" stroke="#52606d" stroke-width="2" marker-end="url(#a)"/>
+    <text x="736" y="170" class="l">read-only</text>
+    <text x="736" y="184" class="l">queries</text>
+
+    <line x1="730" y1="360" x2="808" y2="360" stroke="#52606d" stroke-width="2" marker-end="url(#a)"/>
+  </svg>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Request flow</h2>
+      <ul>
+        <li>The engineer asks the AI client to analyze a firewall request.</li>
+        <li>The client calls 4tAnalyst tools over MCP with the engineer's bearer token.</li>
+        <li>The server checks the token, then the ADOM guard, then runs the tool.</li>
+        <li>Tools query FortiManager and the zone API; the planner computes the result.</li>
+        <li>The AI summarizes the plan; the engineer reviews the CLI and report.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>ADOM access control</h2>
+      <ul>
+        <li>Each engineer token maps to a list of allowed ADOMs (<code>["*"]</code> = all).</li>
+        <li>Every tool taking an <code>adom</code> parameter rejects disallowed ADOMs up front.</li>
+        <li>ADOM discovery silently filters to the caller's allowed set.</li>
+        <li>Enforced on the server, so it holds regardless of which AI client is used.</li>
+        <li>FortiManager credential is a read-only API key held only by the server.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note">Status note: bearer auth is enforced today, but transport is plain HTTP until TLS termination (reverse proxy) is in place. The AI inference path is still to be decided.</p>
+</div>
+</body>
+</html>
