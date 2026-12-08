@@ -1,0 +1,4 @@
+{
+  "error": "[request] Zone policy gives mixed verdicts — ALLOWED for 10.20.1.15 -> 10.30.5.20 (tcp/8443) but BLOCKED for 10.20.1.15 -> 10.30.5.21 (tcp/8443). A single consolidated rule cannot carry both: split the request into one per verdict and re-run.",
+  "error_source": "request"
+}

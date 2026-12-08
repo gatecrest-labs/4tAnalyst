@@ -46,3 +46,6 @@ scripts/claude-sensitive-check.sh
 
 # macOS
 .DS_Store
+
+# claude plugin eval run output
+evals/results/

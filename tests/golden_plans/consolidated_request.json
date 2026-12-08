@@ -1,0 +1,200 @@
+{
+  "approval": {
+    "approvers": [
+      "Requesting engineer's team lead",
+      "Network security engineer (peer review)"
+    ],
+    "change_window": "Standard — any business-hours maintenance window",
+    "peer_review": true,
+    "risk_level": "medium",
+    "security_review": false,
+    "sla_hours": 48
+  },
+  "cli": {
+    "per_firewall": [
+      {
+        "address_objects": [
+          {
+            "cli": "config firewall address\n    edit \"H_10.20.1.16\"\n        set type ipmask\n        set subnet 10.20.1.16 255.255.255.255\n        set comment \"<TICKET_ID>\"\n    next\nend"
+          },
+          {
+            "cli": "config firewall address\n    edit \"H_10.30.5.20\"\n        set type ipmask\n        set subnet 10.30.5.20 255.255.255.255\n        set comment \"<TICKET_ID>\"\n    next\nend"
+          },
+          {
+            "cli": "config firewall address\n    edit \"H_10.30.5.21\"\n        set type ipmask\n        set subnet 10.30.5.21 255.255.255.255\n        set comment \"<TICKET_ID>\"\n    next\nend"
+          }
+        ],
+        "firewall": "LAB-FW01",
+        "policy": {
+          "cli": "config firewall policy\n    edit 0\n        set name \"CHG0001003_PORT1_TO_PORT2_001\"\n        set srcintf \"port1\"\n        set dstintf \"port2\"\n        set srcaddr \"H_10.20.1.15\" \"H_10.20.1.16\"\n        set dstaddr \"H_10.30.5.20\" \"H_10.30.5.21\"\n        set service \"SVC_TCP_8443\"\n        set action accept\n        set schedule \"always\"\n        set logtraffic all\n        set comments \"Ticket <TICKET_ID>\"\n    next\nend\n\n# Position: this policy must sit before policy ID 99\n# (first-match order). After the edit above, note the new policy ID\n# shown by the CLI and run:  move <new-id> before 99"
+        },
+        "service_alternative": {
+          "package": "lab-pkg",
+          "policy_id": 10,
+          "policy_name": "app-web-allow",
+          "service_cli": "config firewall policy\n    edit 10\n        append service \"SVC_TCP_8443\"\n    next\nend",
+          "services_to_add": [
+            "SVC_TCP_8443"
+          ],
+          "summary": "Extend existing rule #10 'app-web-allow' (package 'lab-pkg') by appending SVC_TCP_8443 to its service list instead of creating a new policy. Choose ONE option, not both.",
+          "warnings": []
+        },
+        "warnings": [
+          "Policies [99] already fully match this flow (non-accept or conditional) — review before inserting.",
+          "Option C: rule #10 'app-web-allow' already covers the correct addresses — appending SVC_TCP_8443 to its service list would cover this flow without a new policy. Choose ONE option.",
+          "Placement: Must precede policy 99 (deny, 'deny-all') in package 'lab-pkg' — it is the first enabled rule that would otherwise match this traffic. NOTE: that rule fully covers the requested flow; placing the new rule after it would make the new rule dead."
+        ]
+      }
+    ],
+    "status": "new_rule"
+  },
+  "existing_rules": {
+    "LAB-FW01": {
+      "covering_rules": [],
+      "note": "No covering rule found — a new rule is required. (1 partially-overlapping rule(s) noted.)",
+      "partial_matches": [
+        {
+          "action": "deny",
+          "comments": "",
+          "destination": [
+            "all"
+          ],
+          "destination_interface": [
+            "any"
+          ],
+          "dstaddr_negate": false,
+          "full_cover": false,
+          "log": "all",
+          "name": "deny-all",
+          "nat": "disable",
+          "package": "lab-pkg",
+          "policy_id": 99,
+          "schedule": [
+            "always"
+          ],
+          "service": [
+            "ALL"
+          ],
+          "source": [
+            "all"
+          ],
+          "source_interface": [
+            "any"
+          ],
+          "srcaddr_negate": false,
+          "status": "enable",
+          "uuid": ""
+        }
+      ],
+      "rules": [
+        {
+          "action": "deny",
+          "comments": "",
+          "destination": [
+            "all"
+          ],
+          "destination_interface": [
+            "any"
+          ],
+          "dstaddr_negate": false,
+          "full_cover": false,
+          "log": "all",
+          "name": "deny-all",
+          "nat": "disable",
+          "package": "lab-pkg",
+          "policy_id": 99,
+          "schedule": [
+            "always"
+          ],
+          "service": [
+            "ALL"
+          ],
+          "source": [
+            "all"
+          ],
+          "source_interface": [
+            "any"
+          ],
+          "srcaddr_negate": false,
+          "status": "enable",
+          "uuid": ""
+        }
+      ],
+      "status": "NEW RULE"
+    }
+  },
+  "logging": {
+    "alert_on_match": false,
+    "log_end": true,
+    "log_start": false,
+    "notes": "Internal east-west flows between defined zones. Log session-end only. SIEM forwarding optional unless flow touches a CIP or OT zone.\n",
+    "retention_days": 90,
+    "rule_type": "allow_internal",
+    "siem_forward": false
+  },
+  "naming": {
+    "objects": [
+      {
+        "name": "H_10.20.1.15",
+        "pattern": "(existing object — reused)",
+        "role": "source",
+        "type": "host"
+      },
+      {
+        "name": "H_10.20.1.16",
+        "pattern": "H_<IP_ADDRESS>",
+        "role": "source",
+        "type": "host"
+      },
+      {
+        "name": "H_10.30.5.20",
+        "pattern": "H_<IP_ADDRESS>",
+        "role": "destination",
+        "type": "host"
+      },
+      {
+        "name": "H_10.30.5.21",
+        "pattern": "H_<IP_ADDRESS>",
+        "role": "destination",
+        "type": "host"
+      },
+      {
+        "name": "SVC_TCP_8443",
+        "pattern": "(existing object — reused)",
+        "role": "service",
+        "type": "service"
+      }
+    ]
+  },
+  "recommendation": "Traffic is permitted by zone policy but not yet implemented on: LAB-FW01. Implement the generated objects and policy (risk level: medium). Review the warnings section before implementation.",
+  "request": {
+    "dst": "10.30.5.20, 10.30.5.21",
+    "firewalls": [
+      "LAB-FW01"
+    ],
+    "justification": "Lab app server needs to reach the reporting API",
+    "service": "tcp/8443",
+    "src": "10.20.1.15, 10.20.1.16"
+  },
+  "ticket_id": "CHG0001003",
+  "warnings": [
+    "Policies [99] already fully match this flow (non-accept or conditional) — review before inserting.",
+    "Option C: rule #10 'app-web-allow' already covers the correct addresses — appending SVC_TCP_8443 to its service list would cover this flow without a new policy. Choose ONE option."
+  ],
+  "zone_verdict": {
+    "dst_zones": [
+      "LAB App DMZ"
+    ],
+    "governing": [
+      {
+        "access_type": "allow all",
+        "policy_set": "LAB-PS",
+        "severity": "high"
+      }
+    ],
+    "src_zones": [
+      "LAB Corp Internal"
+    ],
+    "verdict": "ALLOWED"
+  }
+}
