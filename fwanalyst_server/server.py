@@ -252,6 +252,10 @@ def _register_existing_tools() -> None:
         fmg.get_device_client_location,
         fmg.get_device_sdwan,
         fmg.get_device_sdwan_monitor,
+        fmg.list_sdwan_templates,
+        fmg.get_sdwan_template,
+        fmg.get_sdwan_template_config,
+        fmg.get_device_bgp,
         fmg.search_fqdn_rules,
         # feedback / audit
         feedback.record_feedback,

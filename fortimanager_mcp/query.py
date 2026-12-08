@@ -30,6 +30,7 @@ from fortimanager_mcp.zone_map import (
     zone_map_file_exists,
 )
 from mcp_common.errors import safe_error
+from mcp_common.redaction import redact_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -1302,20 +1303,151 @@ def get_device_sdwan(
     assigned.
     """
     raw = client.get_device_sdwan(device, vdom=vdom)
-    raw = raw if isinstance(raw, dict) else {}
-    zones = _as_list(raw.get("zone"))
-    members = _as_list((raw.get("members") or {}).get("member"))
-    health_checks = _as_list((raw.get("health-check") or {}).get("health-check"))
-    return {
+    redacted, summary_src, degraded = _config_object(raw)
+    result = {
         "device": device,
         "vdom": vdom,
-        "raw": raw,
+        "raw": redacted,
+        "summary": _summarise_sdwan(summary_src),
+    }
+    if degraded:
+        result["degraded"] = True
+    return result
+
+
+def _config_object(raw: Any) -> tuple[Any, dict[str, Any], bool]:
+    """Split an FMG config read into (redacted raw, dict to summarise, degraded).
+
+    A non-dict result is an unexpected shape, not "nothing configured": the
+    redacted original is still returned and the caller flags ``degraded``.
+    """
+    redacted = redact_secrets(raw)
+    if isinstance(redacted, dict):
+        return redacted, redacted, False
+    return redacted, {}, True
+
+
+def _summarise_sdwan(raw: dict[str, Any]) -> dict[str, Any]:
+    """Condense a system/sdwan config object (device-DB or wanprof template)."""
+    zones = _as_list(raw.get("zone"))
+    members = _sdwan_table(raw.get("members"), "member")
+    health_checks = _sdwan_table(raw.get("health-check"), "health-check")
+    rules = _sdwan_table(raw.get("service"), "service")
+    return {
+        "zone_count": len(zones),
+        "zones": [z.get("name") for z in zones if isinstance(z, dict)],
+        "member_count": len(members),
+        "health_check_count": len(health_checks),
+        "rule_count": len(rules),
+        "rules": [_summarise_sdwan_rule(r) for r in rules if isinstance(r, dict)],
+    }
+
+
+def list_sdwan_templates(
+    client: FortiManagerClient, adom: str, limit: int = 100
+) -> dict[str, Any]:
+    """List wanprof (SD-WAN) templates; ``total`` exposes truncation by ``limit``."""
+    templates = client.list_sdwan_templates(adom)
+    templates = templates if isinstance(templates, list) else []
+    limit = max(1, limit)
+    return {
+        "adom": adom,
+        "count": len(templates[:limit]),
+        "total": len(templates),
+        "sdwan_templates": templates[:limit],
+    }
+
+
+def get_sdwan_template(
+    client: FortiManagerClient, adom: str, name: str
+) -> dict[str, Any]:
+    """Return a wanprof template's metadata (name, type, scope)."""
+    return {
+        "adom": adom,
+        "name": name,
+        "sdwan_template": client.get_sdwan_template(adom, name),
+    }
+
+
+def get_sdwan_template_config(
+    client: FortiManagerClient, adom: str, name: str
+) -> dict[str, Any]:
+    """Return the SD-WAN config a wanprof template pushes, redacted and summarised."""
+    raw = client.get_sdwan_template_config(adom, name)
+    redacted, summary_src, degraded = _config_object(raw)
+    result = {
+        "adom": adom,
+        "name": name,
+        "sdwan": redacted,
+        "summary": _summarise_sdwan(summary_src),
+    }
+    if degraded:
+        result["degraded"] = True
+    return result
+
+
+def get_device_bgp(
+    client: FortiManagerClient,
+    device: str,
+    vdom: str = "root",
+    summary_only: bool = False,
+) -> dict[str, Any]:
+    """Return a device's device-DB BGP config (secrets redacted) plus a summary."""
+    redacted, raw, degraded = _config_object(
+        client.get_device_bgp_config(device, vdom=vdom)
+    )
+    neighbors = [
+        {
+            "ip": n.get("ip"),
+            "remote_as": n.get("remote-as"),
+            "interface": n.get("interface"),
+        }
+        for n in _sdwan_table(raw.get("neighbor"), "neighbor")
+        if isinstance(n, dict)
+    ]
+    networks = [
+        n.get("prefix")
+        for n in _sdwan_table(raw.get("network"), "network")
+        if isinstance(n, dict)
+    ]
+    result: dict[str, Any] = {
+        "device": device,
+        "vdom": vdom,
         "summary": {
-            "zone_count": len(zones),
-            "zones": [z.get("name") for z in zones if isinstance(z, dict)],
-            "member_count": len(members),
-            "health_check_count": len(health_checks),
+            "as": raw.get("as"),
+            "configured": raw.get("as") not in (None, 0, "0"),
+            "router_id": raw.get("router-id"),
+            "neighbor_count": len(neighbors),
+            "neighbors": neighbors,
+            "networks": networks,
         },
+    }
+    if degraded:
+        result["degraded"] = True
+    if not summary_only:
+        result["bgp"] = redacted
+    return result
+
+
+def _sdwan_table(value: Any, wrapper_key: str) -> list[Any]:
+    """FMG returns SD-WAN tables as a plain list; tolerate a {wrapper: [...]} dict too."""
+    if isinstance(value, dict) and wrapper_key in value:
+        value = value[wrapper_key]
+    return _as_list(value)
+
+
+def _summarise_sdwan_rule(rule: dict[str, Any]) -> dict[str, Any]:
+    """Condense an SD-WAN rule to what decides primary/backup steering."""
+    return {
+        "id": rule.get("id"),
+        "name": rule.get("name"),
+        "mode": rule.get("mode"),
+        "priority_members": rule.get("priority-members"),
+        "health_check": rule.get("health-check"),
+        "dst": rule.get("dst"),
+        "src": rule.get("src"),
+        "internet_service_name": rule.get("internet-service-name"),
+        "status": rule.get("status"),
     }
 
 
@@ -1359,14 +1491,44 @@ def _summarise_sdwan_monitor(members_raw: Any, health_raw: Any) -> dict[str, Any
     }
 
 
+def _proxy_error(raw: Any) -> str | None:
+    """Why a proxied device call failed, or None when the device answered.
+
+    FMG's JSON-RPC succeeds even when the device never answered (e.g. "No
+    tunnel"), and an off-shape envelope carries no data at all. Neither may be
+    read as "no members": only an envelope whose ``response`` carries a
+    ``results`` key counts as an answer.
+    """
+    entry = raw[0] if isinstance(raw, list) and raw else raw
+    if not isinstance(entry, dict):
+        return "no response from device"
+    status = entry.get("status")
+    if isinstance(status, dict) and status.get("code") not in (0, None):
+        return str(status.get("message") or "device did not answer")
+    response = entry.get("response")
+    if not isinstance(response, dict):
+        return "no response from device"
+    if response.get("status") == "error":
+        return "device API error"
+    if "results" not in response:
+        return "response carried no results"
+    return None
+
+
 def get_device_sdwan_monitor(
-    client: FortiManagerClient, adom: str, device: str
+    client: FortiManagerClient, adom: str, device: str, vdom: str | None = None
 ) -> dict[str, Any]:
     """
     Return live SD-WAN member link/bandwidth status and per-health-check SLA
     state for a device (runtime, not config — pairs with get_device_sdwan).
+    Raises FortiManagerAPIError when the device did not answer.
     """
-    members_raw, health_raw = client.get_device_sdwan_monitor(adom, device)
+    members_raw, health_raw = client.get_device_sdwan_monitor(adom, device, vdom=vdom)
+    for label, raw in (("members", members_raw), ("health-check", health_raw)):
+        if (reason := _proxy_error(raw)) is not None:
+            raise FortiManagerAPIError(
+                f"SD-WAN monitor {label} not available for device: {reason}"
+            )
     return {
         "adom": adom,
         "device": device,
