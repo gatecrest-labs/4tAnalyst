@@ -94,12 +94,17 @@ identity planned for Phase 4). Engineers never need direct API access.
 1. Clone this repo on the central MCP server
 2. Copy `credentials.yaml.example` to `credentials.yaml` and fill in API credentials
 3. Install all packages and start the servers — see [Installation](docs/installation.md)
-4. On each engineer laptop, point Claude Code at the central server — see [Configuration](docs/configuration.md)
+4. On each engineer laptop, install the plugin and enter the server URL and your token when asked — see [Claude Code plugin](docs/plugin.md):
+   ```
+   /plugin install 4tanalyst --marketplace gatecrest-labs/4tanalyst
+   ```
+   (The clone-and-`.mcp.json` setup in [Configuration](docs/configuration.md) still works.)
 5. Open any directory in Claude Code and type `/analyze-request`
 
 Running tests and CI
 
-- Unit tests: `pytest -q tests/` (planner, matching, insertion, engine, auth, client, and `policy_sanitize` tests — no live systems needed)
+- Unit tests: `pytest -q tests/` (planner, matching, insertion, engine, auth, client, and `policy_sanitize` tests — no live systems needed), including the planner golden tests in `tests/test_golden_plans.py`
+- Plugin evals: `claude plugin eval .` checks that Claude relays the planner faithfully, against a stand-in server; it costs model usage, so it runs on demand — see [Claude Code plugin](docs/plugin.md#claude-evals-on-demand-costs-model-usage)
 - Smoke tests: `uv run python scripts/run_smoke.py` or `./scripts/smoke-test.sh` (asserts auth is enforced on port 8000)
 - CI: GitHub Actions runs `build-dev-image`, `unit-tests`, and `smoke-tests` on pushes and PRs to `main`.
 
@@ -110,6 +115,7 @@ Running tests and CI
 | [Installation](docs/installation.md) | Server and workstation setup, step by step |
 | [Configuration](docs/configuration.md) | `credentials.yaml` reference, environment variables |
 | [Usage](docs/usage.md) | Slash commands with real examples |
+| [Claude Code plugin](docs/plugin.md) | Install 4tAnalyst as a plugin, plus the golden tests and eval suite |
 | [Engineer Workflow](docs/engineer-workflow.md) | Step-by-step guide: setup, working requests, data flow, troubleshooting |
 | [Workstation Onboarding](docs/workstation-onboarding.md) | One-page laptop setup for the sparse-checkout workflow |
 | [Compliance](docs/compliance.md) | Data-sensitivity/compliance considerations for regulated deployments (NERC CIP, HIPAA, PCI-DSS, SOX, GDPR — regime-agnostic), inference path comparison, questions for compliance team |
