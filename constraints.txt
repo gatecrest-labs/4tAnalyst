@@ -45,7 +45,7 @@ httpcore==1.0.9
     # via httpx
 httpcore2==2.16.0
     # via httpx2
-httpx==0.28.1
+httpx==0.29.0
     # via
     #   fortimanager-mcp (fortimanager_mcp/pyproject.toml)
     #   planner (planner/pyproject.toml)
@@ -112,7 +112,7 @@ python-multipart==0.0.32
     # via
     #   fwanalyst-server (fwanalyst_server/pyproject.toml)
     #   mcp
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via
     #   feedback-mcp (feedback_mcp/pyproject.toml)
     #   fortimanager-mcp (fortimanager_mcp/pyproject.toml)
