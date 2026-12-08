@@ -1,0 +1,197 @@
+{
+  "approval": {
+    "approvers": [
+      "Requesting engineer's team lead",
+      "Network security engineer (peer review)"
+    ],
+    "change_window": "Standard — any business-hours maintenance window",
+    "peer_review": true,
+    "risk_level": "medium",
+    "security_review": false,
+    "sla_hours": 48
+  },
+  "cli": {
+    "per_firewall": [],
+    "status": "already_covered"
+  },
+  "existing_rules": {
+    "LAB-FW01": {
+      "covering_rules": [
+        {
+          "action": "accept",
+          "comments": "",
+          "destination": [
+            "NET_10.30.5.0"
+          ],
+          "destination_interface": [
+            "port2"
+          ],
+          "dstaddr_negate": false,
+          "full_cover": true,
+          "log": "all",
+          "name": "app-web-allow",
+          "nat": "disable",
+          "package": "lab-pkg",
+          "policy_id": 10,
+          "schedule": [
+            "always"
+          ],
+          "service": [
+            "HTTPS"
+          ],
+          "source": [
+            "NET_10.20.1.0"
+          ],
+          "source_interface": [
+            "port1"
+          ],
+          "srcaddr_negate": false,
+          "status": "enable",
+          "uuid": ""
+        }
+      ],
+      "note": "Existing enabled rule(s) fully cover this flow.",
+      "partial_matches": [
+        {
+          "action": "deny",
+          "comments": "",
+          "destination": [
+            "all"
+          ],
+          "destination_interface": [
+            "any"
+          ],
+          "dstaddr_negate": false,
+          "full_cover": false,
+          "log": "all",
+          "name": "deny-all",
+          "nat": "disable",
+          "package": "lab-pkg",
+          "policy_id": 99,
+          "schedule": [
+            "always"
+          ],
+          "service": [
+            "ALL"
+          ],
+          "source": [
+            "all"
+          ],
+          "source_interface": [
+            "any"
+          ],
+          "srcaddr_negate": false,
+          "status": "enable",
+          "uuid": ""
+        }
+      ],
+      "rules": [
+        {
+          "action": "accept",
+          "comments": "",
+          "destination": [
+            "NET_10.30.5.0"
+          ],
+          "destination_interface": [
+            "port2"
+          ],
+          "dstaddr_negate": false,
+          "full_cover": true,
+          "log": "all",
+          "name": "app-web-allow",
+          "nat": "disable",
+          "package": "lab-pkg",
+          "policy_id": 10,
+          "schedule": [
+            "always"
+          ],
+          "service": [
+            "HTTPS"
+          ],
+          "source": [
+            "NET_10.20.1.0"
+          ],
+          "source_interface": [
+            "port1"
+          ],
+          "srcaddr_negate": false,
+          "status": "enable",
+          "uuid": ""
+        },
+        {
+          "action": "deny",
+          "comments": "",
+          "destination": [
+            "all"
+          ],
+          "destination_interface": [
+            "any"
+          ],
+          "dstaddr_negate": false,
+          "full_cover": false,
+          "log": "all",
+          "name": "deny-all",
+          "nat": "disable",
+          "package": "lab-pkg",
+          "policy_id": 99,
+          "schedule": [
+            "always"
+          ],
+          "service": [
+            "ALL"
+          ],
+          "source": [
+            "all"
+          ],
+          "source_interface": [
+            "any"
+          ],
+          "srcaddr_negate": false,
+          "status": "enable",
+          "uuid": ""
+        }
+      ],
+      "status": "ALREADY COVERED"
+    }
+  },
+  "logging": {
+    "alert_on_match": false,
+    "log_end": true,
+    "log_start": false,
+    "notes": "Internal east-west flows between defined zones. Log session-end only. SIEM forwarding optional unless flow touches a CIP or OT zone.\n",
+    "retention_days": 90,
+    "rule_type": "allow_internal",
+    "siem_forward": false
+  },
+  "naming": {
+    "objects": []
+  },
+  "recommendation": "Traffic is permitted by zone policy and every named firewall already has an enabled rule covering this exact flow. No change required — close the request citing the existing rules listed above.",
+  "request": {
+    "dst": "10.30.5.20",
+    "firewalls": [
+      "LAB-FW01"
+    ],
+    "justification": "Lab app server needs to reach the reporting API",
+    "service": "443",
+    "src": "10.20.1.15"
+  },
+  "ticket_id": "CHG0001002",
+  "warnings": [],
+  "zone_verdict": {
+    "dst_zones": [
+      "LAB App DMZ"
+    ],
+    "governing": [
+      {
+        "access_type": "allow all",
+        "policy_set": "LAB-PS",
+        "severity": "high"
+      }
+    ],
+    "src_zones": [
+      "LAB Corp Internal"
+    ],
+    "verdict": "ALLOWED"
+  }
+}

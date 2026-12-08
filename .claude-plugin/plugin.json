@@ -1,0 +1,45 @@
+{
+  "name": "4tanalyst",
+  "displayName": "4tAnalyst",
+  "version": "0.1.0",
+  "description": "Firewall change analysis for FortiGate and FortiManager: zone verdicts, existing-rule search, object reuse, rule placement and exact CLI from a deterministic planner, plus PSIRT, rule-hygiene and policy-review workflows.",
+  "author": { "name": "Gatecrest Labs" },
+  "homepage": "https://github.com/gatecrest-labs/4tanalyst",
+  "repository": "https://github.com/gatecrest-labs/4tanalyst",
+  "license": "MIT",
+  "keywords": ["fortinet", "fortigate", "fortimanager", "firewall", "change-management"],
+  "skills": [
+    "./.claude/skills/analyze-request",
+    "./.claude/skills/check-policy",
+    "./.claude/skills/validate-rule",
+    "./.claude/skills/generate-peer-review",
+    "./.claude/skills/record-decision",
+    "./.claude/skills/missing-info",
+    "./.claude/skills/analyze-psirt",
+    "./.claude/skills/analyze-hygiene",
+    "./.claude/skills/sanitize-policy",
+    "./.claude/skills/review-policy"
+  ],
+  "mcpServers": {
+    "4tanalyst": {
+      "type": "http",
+      "url": "${user_config.server_url}",
+      "headers": { "Authorization": "Bearer ${user_config.api_token}" }
+    }
+  },
+  "userConfig": {
+    "server_url": {
+      "type": "string",
+      "title": "4tAnalyst server URL",
+      "description": "The central server's MCP endpoint, for example https://4tanalyst.example.internal/mcp",
+      "required": true
+    },
+    "api_token": {
+      "type": "string",
+      "title": "4tAnalyst API token",
+      "description": "Your client token for the central server. Stored in your system's secure credential store, never in a file.",
+      "sensitive": true,
+      "required": true
+    }
+  }
+}

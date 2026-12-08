@@ -1,0 +1,59 @@
+{
+  "tools": [
+    {
+      "description": "\n    Compute a complete, deterministic firewall change plan for one\n    consolidated request (single or multiple values per field).\n\n    This is the primary tool for /analyze-request. Call it ONCE per request\n    \u2014 pass ALL sources, destinations, and services together; the engine\n    plans one policy per firewall covering every combination. It performs\n    ALL analysis in tested code: 4THealth zone verdict per combination,\n    FortiManager existing-rule search (set semantics), object reuse vs.\n    create, auto-grouping, rule insertion point (first-match shadowing\n    analysis), naming/logging standards, approval chain, and exact\n    FortiGate CLI.\n\n    Parameters\n    ----------\n    src           : Source IP(s)/CIDR(s), comma-separated for multiple\n                    (e.g. \"10.1.2.3\" or \"10.1.2.3, 10.1.2.4\")\n    dst           : Destination IP(s)/CIDR(s), comma-separated for multiple\n    service       : Port(s), proto/port, or well-known names, comma-separated\n                    (\"443\", \"tcp/8443, tcp/22\", \"ssh\")\n    firewalls     : Target firewalls as \"DEVICE:ADOM\" strings\n                    (e.g. [\"MNHQ-FW01:OT-ADOM\"]). The engineer names these;\n                    path is never auto-discovered.\n    justification : Business justification from the request\n    ticket_id     : Change ticket ID if known\n    src_group     : Optional name for a source address group \u2014 forces the\n                    sources into a group even below the auto-group threshold\n    dst_group     : Optional name for a destination address group\n\n    Mixed zone verdicts (some combinations ALLOWED, some BLOCKED) return an\n    error telling the engineer to split the request \u2014 relay it verbatim.\n\n    Returns the render_report.py payload (request, zone_verdict,\n    existing_rules, naming, logging, approval, recommendation, cli) plus a\n    top-level \"warnings\" list. Present it verbatim: do not recompute\n    verdicts, rename objects, or edit CLI text. If warnings mention degraded\n    FortiManager data, lead with that when presenting.\n    ",
+      "inputSchema": {
+        "properties": {
+          "dst": {
+            "title": "Dst",
+            "type": "string"
+          },
+          "dst_group": {
+            "default": "",
+            "title": "Dst Group",
+            "type": "string"
+          },
+          "firewalls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Firewalls",
+            "type": "array"
+          },
+          "justification": {
+            "default": "",
+            "title": "Justification",
+            "type": "string"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "src": {
+            "title": "Src",
+            "type": "string"
+          },
+          "src_group": {
+            "default": "",
+            "title": "Src Group",
+            "type": "string"
+          },
+          "ticket_id": {
+            "default": "",
+            "title": "Ticket Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "src",
+          "dst",
+          "service",
+          "firewalls"
+        ],
+        "title": "plan_changeArguments",
+        "type": "object"
+      },
+      "name": "plan_change"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "gatecrest-labs",
+  "description": "Gatecrest Labs plugins for firewall and network operations teams.",
+  "owner": {
+    "name": "Gatecrest Labs"
+  },
+  "plugins": [
+    {
+      "name": "4tanalyst",
+      "source": "./"
+    }
+  ]
+}

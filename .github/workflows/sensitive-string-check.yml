@@ -4,9 +4,16 @@ on:
   push:
   pull_request:
 
+# Read-only token: these jobs only read the repo, so the default token
+# gets no write scopes even if the repo-wide default is read/write.
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: scripts/check-sensitive-strings.sh

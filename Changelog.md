@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Unreleased] — 2026-12-08
+
+### Added
+
+#### Claude Code plugin, planner golden tests and Claude evals
+
+- **4tAnalyst installs as a Claude Code plugin.** `.claude-plugin/plugin.json` packages the ten engineer skills and the `4tanalyst` MCP connection; `.claude-plugin/marketplace.json` makes this repo the `gatecrest-labs` marketplace. Engineers run `/plugin install 4tanalyst --marketplace gatecrest-labs/4tanalyst` and enter the server URL and their token when asked; the token is marked sensitive and kept in the OS credential store. The clone workflow is unchanged. See [docs/plugin.md](docs/plugin.md).
+- `/analyze-request` now runs `render_report.py` from the plugin's folder (`${CLAUDE_PLUGIN_ROOT}`), falling back to `scripts/render_report.py` in a clone.
+- **Planner golden tests** (`tests/test_golden_plans.py`): seven synthetic requests run through the real `plan_change` tool with fake FortiManager and 4THealth clients and must match the frozen payloads in `tests/golden_plans/`. Covers new rule, already covered, consolidated request, blocked exception, unknown zone, degraded FortiManager data and mixed verdicts. Runs in the existing `unit-tests` job with no model calls.
+- **Claude-layer evals** (`evals/`): eight `claude plugin eval` cases check that Claude calls the planner once, relays verdicts, object names, placement and CLI without changing them, leads with degraded-data warnings, relays the split-the-request error and asks for a missing firewall. A stand-in `4tanalyst` server returns the golden payloads (`scripts/sync_eval_mocks.py` keeps them in step, and a unit test fails if they drift).
+- **`Claude Code plugin` workflow** (`.github/workflows/plugin.yml`): validates the plugin on PRs that touch it; the evals job runs only when started by hand and needs an `ANTHROPIC_API_KEY` secret.
+
+---
+
 ## [Unreleased] — 2026-12-03
 
 ### Fixed
