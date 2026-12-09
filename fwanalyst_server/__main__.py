@@ -2,10 +2,11 @@
 Entry point for the unified server.
 
   MCP_TRANSPORT=stdio (default)  — local development
-  MCP_TRANSPORT=http             — streamable-HTTP behind static-bearer auth
+  MCP_TRANSPORT=http             — streamable-HTTP behind bearer auth
                                    (FASTMCP_HOST/FASTMCP_PORT, token from
                                    FW_ANALYST_TOKEN or credentials.yaml
-                                   server.auth_token; env wins)
+                                   server.auth_token; env wins), plus
+                                   per-engineer sign-in when server.oidc is set
 """
 
 import logging
@@ -20,6 +21,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from fwanalyst_server import analytics
 from fwanalyst_server.auth import require_bearer
+from fwanalyst_server.oidc import OIDCConfig, OIDCConfigError, OIDCVerifier
 from fwanalyst_server.rate_limit import rate_limit
 from fwanalyst_server.request_timeout import request_timeout
 from fwanalyst_server.server import mcp
@@ -119,6 +121,28 @@ def _allowed_hosts() -> list[str]:
         if isinstance(hosts, list):
             return [str(h).strip() for h in hosts if str(h).strip()]
     return []
+
+
+def _oidc_verifier(creds: dict) -> OIDCVerifier | None:
+    """Per-engineer sign-in from credentials.yaml server.oidc, or None when unset.
+
+    A present-but-broken config stops startup (fail closed) rather than
+    quietly falling back to static tokens only.
+    """
+    try:
+        config = OIDCConfig.from_creds(creds)
+        if config is None:
+            return None
+        verifier = OIDCVerifier(
+            config, adom_restriction=creds.get("server", {}).get("adom_restriction", True)
+        )
+    except (OIDCConfigError, OSError, ValueError) as exc:
+        raise SystemExit(f"Refusing to serve HTTP: server.oidc is unusable: {exc}") from None
+    logger.info(
+        "Per-engineer sign-in enabled (issuer %s, static tokens %s)",
+        config.issuer, "allowed" if config.allow_static_tokens else "disabled",
+    )
+    return verifier
 
 
 _CACHE_REFRESH_INTERVAL = 2700  # 45 minutes — refresh well before the 1-hour TTL
@@ -279,7 +303,7 @@ def main() -> None:
                                   str(_DEFAULT_RATE_LIMIT_WINDOW)))
         mcp_app = rate_limit(mcp_app, max_requests, window)
 
-    mcp_app = require_bearer(mcp_app, _auth_token(), creds)
+    mcp_app = require_bearer(mcp_app, _auth_token(), creds, oidc=_oidc_verifier(creds))
     # MCP tool calls (e.g. fleet-wide PSIRT scans) are intentionally
     # long-running.  The per-request timeout is meant for short admin/lookup
     # requests; use a separate, much larger ceiling for the MCP app so the

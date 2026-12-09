@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Unreleased] — 2026-12-09
+
+### Added
+
+#### Per-engineer sign-in (OIDC / Entra ID)
+- **Engineers can sign in with their company account** instead of a shared or static token. Set `server.oidc` in `credentials.yaml`; the server validates each OAuth access token (signature from the provider's published keys, issuer, audience, expiry, required scope) in `fwanalyst_server/oidc.py`. Off unless configured; a broken config stops startup.
+- **ADOM access from roles or groups** via `server.oidc.adom_map`. A role that maps to nothing gets no ADOMs, never full access.
+- **Discovery for MCP clients:** `/.well-known/oauth-protected-resource` (RFC 9728) is served unauthenticated, and 401s carry `WWW-Authenticate: Bearer resource_metadata="…"`.
+- **Audit identity:** when an engineer signed in this way, `record_feedback` and `flag_for_review` record their verified identity in place of the supplied `engineer_id`; access logs show it too.
+- Static tokens keep working during the move (`allow_static_tokens: true`, the default). Setup guide: [docs/per-engineer-sign-in.md](docs/per-engineer-sign-in.md). Tests: `tests/test_oidc_auth.py`.
+- **Fallback rules:** sign-in is optional and decided per request. A valid Entra token or a static token is accepted; an invalid or expired Entra token is refused (401) and never swapped for a static token; `allow_static_tokens: false` turns static tokens off. `/api/usage` and report upload still take static tokens only.
+
+### Documentation
+
+#### Per-engineer sign-in docs
+- `docs/per-engineer-sign-in.md` now covers how sign-in and static tokens coexist (per-request table), every `server.oidc` key, fetching a token with the Azure CLI into the existing `FW_ANALYST_CLIENT_TOKEN` variable, the not-yet-verified browser sign-in, and a laptop test against the dev container with a free Entra tenant.
+- README gains a "Signing in" section and a docs-table row; `docs/configuration.md`, `docs/workstation-onboarding.md`, `docs/troubleshooting.md` and `docs/plugin.md` point to the guide where tokens come up.
+
+---
+
 ## [Unreleased] — 2026-12-08
 
 ### Added
