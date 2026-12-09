@@ -327,7 +327,7 @@ Top blockers:
 - **Phase 1** — Standards MCP: **complete**. Remaining: populate real values in config files, validate zone names, deploy to central VM.
 - **Phase 2** — FortiManager MCP + zone_mcp: **complete** (code done; connectivity not yet tested against live systems).
 - **Phase 3 (revised)** — Deploy to team + feedback collection (4–8 weeks of real data) + risk scorer. Build NetBrain MCP when API access is available.
-- **Phase 4** — Recommendation engine built on feedback data; Postgres migration; engineer identity (AD/Entra token).
+- **Phase 4** — Recommendation engine built on feedback data; Postgres migration. Engineer identity: per-engineer OIDC sign-in built (`fwanalyst_server/oidc.py`, opt-in via `server.oidc`); not yet tried against a live Entra tenant.
 - **Phase 5** — mTLS hardening, Ansible change preview, HA.
 
 ## Key reference files

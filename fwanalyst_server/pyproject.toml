@@ -17,6 +17,7 @@ dependencies = [
     "bcrypt>=4.0",
     "itsdangerous>=2.0",
     "jinja2>=3.0",
+    "pyjwt[crypto]>=2.10",
 ]
 
 [project.scripts]

@@ -15,6 +15,12 @@ allowed_adoms_var: ContextVar[set[str]] = ContextVar("allowed_adoms")
 # ever sets it, logs cleanly instead of raising LookupError.
 token_label_var: ContextVar[str] = ContextVar("token_label", default="-")
 
+# The signed-in engineer, set only when the caller authenticated with an OIDC
+# access token (server.oidc). None for static tokens and stdio mode. Unlike the
+# token label this IS an authenticated identity, so audit-writing tools record
+# it in place of the engineer_id string the caller supplies.
+engineer_id_var: ContextVar[str | None] = ContextVar("engineer_id", default=None)
+
 
 class TokenRegistry:
     """Thread-safe, hot-reloadable store for server.tokens entries.

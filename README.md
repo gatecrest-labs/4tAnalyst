@@ -92,8 +92,9 @@ Central server: fwanalyst_server ──▶  planner/  (deterministic core)
 Design rule: **the LLM orchestrates, code computes.** Everything that must be
 right — rule coverage, object reuse, insertion point, CLI — is computed by
 `planner/` and covered by unit tests. Firewall credentials live only on the
-central server; engineers authenticate to it with a bearer token (per-engineer
-identity planned for Phase 4). Engineers never need direct API access.
+central server; engineers authenticate to it with a bearer token, or with their
+own company login when [per-engineer sign-in](docs/per-engineer-sign-in.md) is
+on. Engineers never need direct API access.
 
 ## Quick start
 
