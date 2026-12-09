@@ -12,7 +12,7 @@
    curl -X POST http://<server-ip>:8000/mcp   # expect HTTP 401 (auth enforced)
    ```
    A healthy server returns `401 Unauthorized` without a token (that's the auth wrapper working). A refused connection means the server isn't up. A timeout means a network/firewall issue between your workstation and the server.
-4. Check that `.mcp.json` has the correct URL and that `FW_ANALYST_CLIENT_TOKEN` is set and current in your environment
+4. Check that `.mcp.json` has the correct URL and that `FW_ANALYST_CLIENT_TOKEN` is set and current in your environment. With [per-engineer sign-in](per-engineer-sign-in.md), an Entra token expires after about an hour and an expired one is refused rather than swapped for your static token: fetch a new one with `az account get-access-token`, or set the variable back to your static token. The server log's `oidc token rejected:` line says why a token was refused
 
 ---
 

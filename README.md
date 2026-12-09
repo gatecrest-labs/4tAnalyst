@@ -96,6 +96,15 @@ central server; engineers authenticate to it with a bearer token, or with their
 own company login when [per-engineer sign-in](docs/per-engineer-sign-in.md) is
 on. Engineers never need direct API access.
 
+## Signing in
+
+Engineers authenticate to the central server in one of two ways, and the server accepts both at once:
+
+- **Static bearer token** (default): a per-engineer token from `credentials.yaml`, scoped to ADOMs. See [SECURITY.md](SECURITY.md#issuing-engineer-tokens).
+- **Entra ID / OIDC sign-in** (optional): the engineer's own company login. Their roles or groups decide their ADOMs, and the audit log records who they really are. Turn it on with `server.oidc`; see [Per-engineer sign-in](docs/per-engineer-sign-in.md).
+
+Engineers without Entra access keep using their static token. An invalid or expired Entra token is refused, not swapped for a static one, so an engineer whose token lapses fetches a new one or switches back to their static token. Set `allow_static_tokens: false` once everyone has moved over.
+
 ## Quick start
 
 1. Clone this repo on the central MCP server
@@ -125,6 +134,7 @@ Running tests and CI
 | [Claude Code plugin](docs/plugin.md) | Install 4tAnalyst as a plugin, plus the golden tests and eval suite |
 | [Engineer Workflow](docs/engineer-workflow.md) | Step-by-step guide: setup, working requests, data flow, troubleshooting |
 | [Workstation Onboarding](docs/workstation-onboarding.md) | One-page laptop setup for the sparse-checkout workflow |
+| [Per-engineer sign-in](docs/per-engineer-sign-in.md) | Optional Entra ID / OIDC sign-in: Entra setup, `server.oidc` settings, fallback to static tokens, laptop test |
 | [Compliance](docs/compliance.md) | Data-sensitivity/compliance considerations for regulated deployments (NERC CIP, HIPAA, PCI-DSS, SOX, GDPR — regime-agnostic), inference path comparison, questions for compliance team |
 | [Troubleshooting](docs/troubleshooting.md) | Common errors and fixes |
 | [Architecture](docs/architecture.md) | Design decisions, data flow, phase roadmap |

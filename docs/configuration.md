@@ -52,6 +52,25 @@ zone_policy:
 
 The Bearer token is issued by the 4THealth application admin. Store it in the `token` field — the `Bearer ` prefix is added automatically.
 
+### Engineer authentication (`server`)
+
+`server.auth_token` and `server.tokens` hold the static bearer tokens engineers connect with (see [SECURITY.md](../SECURITY.md#issuing-engineer-tokens)). `server.oidc` optionally adds Entra ID / OIDC sign-in alongside them. Absent means off. Every key, the Entra setup and how the two methods coexist are in [Per-engineer sign-in](per-engineer-sign-in.md). The short version:
+
+```yaml
+server:
+  oidc:
+    issuer: "https://login.microsoftonline.com/<tenant-id>/v2.0"
+    resource: "https://central-server.internal.example.com/mcp"
+    audience: ["<4tAnalyst app client ID>"]
+    required_scopes: ["mcp.access"]
+    adom_map:
+      FW.OT: ["OT-ADOM"]
+      FW.Admin: ["*"]
+    allow_static_tokens: true   # static tokens keep working alongside sign-in
+```
+
+A broken `oidc` block stops the server at startup.
+
 ---
 
 ## Environment variables
@@ -121,7 +140,7 @@ Then fill in the real hostname:
 
 Claude Code expands `${FW_ANALYST_CLIENT_TOKEN}` from your environment at connect time — set it in your shell profile or OS keychain, do not paste the token into the file. `.mcp.json` is gitignored regardless, as defense in depth. Use `https://` on port 443 (nginx terminates TLS and proxies to the internal uvicorn process on port 8000 — do not connect to port 8000 directly from workstations).
 
-See `docs/workstation-onboarding.md` for the full step-by-step setup including how to request a bearer token.
+See `docs/workstation-onboarding.md` for the full step-by-step setup including how to request a bearer token. If your server has per-engineer sign-in on, `FW_ANALYST_CLIENT_TOKEN` can hold an Entra access token instead; see [Per-engineer sign-in](per-engineer-sign-in.md#3a-token-from-the-azure-cli-works-today).
 
 ### Verifying the connection
 

@@ -27,7 +27,7 @@ When the plugin is enabled, Claude Code asks for two values:
 | Setting | What to enter |
 |---|---|
 | 4tAnalyst server URL | The central server's MCP endpoint, such as `https://<central-server>/mcp` |
-| 4tAnalyst API token | Your client token. It's marked sensitive, so Claude Code keeps it in your system's secure credential store, not in `settings.json` or any file in a repo |
+| 4tAnalyst API token | Your client token. It's marked sensitive, so Claude Code keeps it in your system's secure credential store, not in `settings.json` or any file in a repo. Use your static token here: an Entra sign-in token expires hourly, which doesn't suit a stored value |
 
 Then open any folder and run a command. Plugin commands carry the plugin's
 name, so `/analyze-request` is also available as `/4tanalyst:analyze-request`.
