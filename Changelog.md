@@ -8,6 +8,9 @@ All notable changes to this project are documented here.
 
 ### Added
 
+#### README report screenshots
+- `docs/assets/screenshots/report-verdict.png` and `report-cli.png`, rendered by `scripts/render_report.py` from the synthetic `new_rule` golden scenario, shown under "What the report looks like" in the README.
+
 #### Claude Code plugin, planner golden tests and Claude evals
 
 - **4tAnalyst installs as a Claude Code plugin.** `.claude-plugin/plugin.json` packages the ten engineer skills and the `4tanalyst` MCP connection; `.claude-plugin/marketplace.json` makes this repo the `gatecrest-labs` marketplace. Engineers run `/plugin install 4tanalyst --marketplace gatecrest-labs/4tanalyst` and enter the server URL and their token when asked; the token is marked sensitive and kept in the OS credential store. The clone workflow is unchanged. See [docs/plugin.md](docs/plugin.md).

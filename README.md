@@ -45,6 +45,12 @@ Other workflows, each with its own slash command and HTML report:
 - `/analyze-hygiene` — turn a Rule Hygiene run's findings into per-finding CLI remediation
 - `/sanitize-policy` + `/review-policy` — sanitize a Rule Review policy export locally with the offline `policy_sanitize` package (real IPs, hostnames and site names replaced by consistent fakes; the raw export is never read by Claude), then get a ranked risk review as `output/policy-review/policy-review-<run-id>.html`. Map real values back locally with `uv run python -m policy_sanitize map-back`.
 
+### What the report looks like
+
+Every `/analyze-request` run produces an HTML report for the change ticket plus a CLI implementation script. These screenshots come from the synthetic `new_rule` golden scenario in `tests/golden_plans/`, so no FortiManager data is involved.
+
+<img alt="4tAnalyst report: request summary, zone policy verdict and existing-rule search" src="docs/assets/screenshots/report-verdict.png" width="440"> <img alt="4tAnalyst report: generated FortiGate CLI, warnings and recommendation" src="docs/assets/screenshots/report-cli.png" width="440">
+
 **What it does not do:** push changes to firewalls, bypass peer review, or make decisions. All operations are read-only against the management APIs.
 
 **Important limitations:**
