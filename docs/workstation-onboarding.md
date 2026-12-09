@@ -43,6 +43,8 @@ You will put this token into the `.mcp.json` file in the next step.
 
 > **Admins:** see the **Issuing engineer tokens** section in `SECURITY.md` for the provisioning procedure.
 
+> **Using your company login instead?** If the admin has turned on [per-engineer sign-in](per-engineer-sign-in.md), you can skip the static token and use an Entra access token from the Azure CLI in the same `FW_ANALYST_CLIENT_TOKEN` variable (step 4 is unchanged). It lasts about an hour, so you fetch a new one each session. If you don't have Entra access, the static token works as before.
+
 ## 4. Point Claude Code at the central server
 
 Copy the example config and fill in your hostname:
