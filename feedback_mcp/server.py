@@ -15,9 +15,10 @@ Set FEEDBACK_DB env var to override the path.
 Set FEEDBACK_DB=postgresql://... in Phase 4 to switch to Postgres
 (requires replacing store._connect() — all other code is DB-agnostic).
 
-Engineer identity note: engineer_id is currently a free-form string passed
-explicitly by the caller. In Phase 5, wire this to your AD/Entra token via
-the MCP session headers and remove it as a parameter.
+Engineer identity note: engineer_id is a free-form string passed by the
+caller, EXCEPT when the engineer signed in through the unified server's
+per-engineer sign-in (server.oidc). Then the identity from their verified
+access token is recorded instead, whatever string the caller supplied.
 
 Run locally (stdio):
   python -m feedback_mcp.server
@@ -36,6 +37,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from feedback_mcp.store import FeedbackStore
+from fwanalyst_server.context import engineer_id_var
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +74,21 @@ mcp = MCPServer(
 )
 
 
+def _authenticated_engineer(supplied: str) -> str:
+    """The signed-in engineer when per-engineer sign-in is on, else `supplied`.
+
+    An authenticated identity always wins, so the audit log can't be written
+    under someone else's name. A mismatch is logged, not refused: callers
+    often pass a Windows username where the token carries an email.
+    """
+    signed_in = engineer_id_var.get()
+    if not signed_in:
+        return supplied
+    if supplied and supplied.strip().lower() != signed_in.lower():
+        logger.info("engineer_id %r replaced by signed-in identity %r", supplied, signed_in)
+    return signed_in
+
+
 # ---------------------------------------------------------------------------
 # Tool: record_feedback
 # ---------------------------------------------------------------------------
@@ -103,7 +120,8 @@ def record_feedback(
                                 the ticket (use a short descriptor if no formal ID,
                                 e.g. "rule-1" or the ticket ID itself)
     engineer_id        : str  — Engineer who made the decision. Use Windows username
-                                or email. This will be replaced by session auth in Phase 5.
+                                or email. Ignored when the engineer signed in with
+                                per-engineer sign-in: their verified identity is used.
     decision           : str  — One of: ACCEPTED, MODIFIED, REJECTED
     recommendation_json: str  — Full recommendation as a JSON string. Include at minimum:
                                 src_zone, dst_zone, service, and the proposed rule details.
@@ -117,6 +135,7 @@ def record_feedback(
 
     Returns the new feedback record ID and a confirmation summary.
     """
+    engineer_id = _authenticated_engineer(engineer_id)
     store = _get_store()
     record_id = store.record_feedback(
         request_id=request_id,
@@ -230,6 +249,7 @@ def flag_for_review(
 
     Returns a confirmation with the flagged record's request ID and decision.
     """
+    engineer_id = _authenticated_engineer(engineer_id)
     store = _get_store()
     return store.flag_for_review(recommendation_id, engineer_id, note)
 

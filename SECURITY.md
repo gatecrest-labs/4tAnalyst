@@ -39,7 +39,7 @@ All tool outputs — zone policy verdicts, rule search results, naming validatio
 
 ## Engineer identity in the audit log (current limitation)
 
-The audit log records an `engineer_id` string provided by the engineer at time of decision. This is **not authenticated** — any string can be entered. For audit purposes in a regulated environment (NERC CIP, HIPAA, PCI-DSS, or your organization's own change-management standard), do not rely solely on the audit log for identity verification until authenticated identity (AD/Entra) is implemented.
+The audit log records an `engineer_id` string provided by the engineer at time of decision. This is **not authenticated** — any string can be entered. For audit purposes in a regulated environment (NERC CIP, HIPAA, PCI-DSS, or your organization's own change-management standard), do not rely solely on the audit log for identity verification unless per-engineer sign-in is on. With [per-engineer sign-in](docs/per-engineer-sign-in.md) (`server.oidc`), `record_feedback` and `flag_for_review` record the engineer's verified identity instead of the supplied string.
 
 Until then, cross-reference recorded decisions against ServiceNow ticket history and CAB records for audit evidence. Do not begin recording official change decisions until this limitation is understood and accepted by the compliance team.
 
@@ -64,6 +64,8 @@ metadata. `scripts/check-sensitive-strings.sh` (run in CI and by the `.githooks/
 list of known strings.
 
 ## Issuing engineer tokens
+
+Static tokens are the default. If your identity provider is Entra ID or another OIDC provider, prefer [per-engineer sign-in](docs/per-engineer-sign-in.md): no shared secrets to hand out or revoke, and ADOM access follows roles in the provider.
 
 Engineers connect to the central MCP server using per-engineer bearer tokens scoped to one or more ADOMs. This section covers the admin workflow for creating and revoking those tokens.
 
