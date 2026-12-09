@@ -17,6 +17,7 @@ All methods raise FortiManagerAPIError on connection failure or API-level errors
 import logging
 import threading
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 
@@ -409,6 +410,10 @@ class FortiManagerClient:
         result = self._rpc("get", f"/pm/config/device/{device}/vdom/{vdom}/router/bgp", {})
         return result if isinstance(result, dict) else {}
 
+    def get_device_bgp_config(self, device: str, vdom: str = "root") -> Any:
+        """Return the raw router/bgp device-DB result (shape unchecked, so callers can flag a degraded read)."""
+        return self._rpc("get", f"/pm/config/device/{device}/vdom/{vdom}/router/bgp", {})
+
     def get_ospf_config(self, device: str, vdom: str = "root") -> dict:
         """Return OSPF router config. Check 'area' list — non-empty means OSPF is configured."""
         result = self._rpc("get", f"/pm/config/device/{device}/vdom/{vdom}/router/ospf", {})
@@ -530,15 +535,38 @@ class FortiManagerClient:
             "get", f"/pm/config/device/{device}/vdom/{vdom}/system/sdwan", {}
         )
 
-    def get_device_sdwan_monitor(self, adom: str, device: str) -> tuple[Any, Any]:
-        """Return raw (members, health_check) proxy envelopes for live SD-WAN monitor state."""
+    def list_sdwan_templates(self, adom: str) -> list:
+        """List wanprof (SD-WAN) templates in an ADOM."""
+        return self._get_all(f"/pm/wanprof/adom/{adom}")
+
+    def get_sdwan_template(self, adom: str, name: str) -> Any:
+        """Return one wanprof template's metadata."""
+        return self._rpc("get", f"/pm/wanprof/adom/{adom}/{name}", {})
+
+    def get_sdwan_template_config(self, adom: str, name: str) -> Any:
+        """Return the system/sdwan config held inside a wanprof template."""
+        return self._rpc(
+            "get", f"/pm/config/adom/{adom}/wanprof/{name}/system/sdwan", {}
+        )
+
+    def get_device_sdwan_monitor(
+        self, adom: str, device: str, vdom: str | None = None
+    ) -> tuple[Any, Any]:
+        """Return raw (members, health_check) proxy envelopes for live SD-WAN monitor state.
+
+        ``vdom`` (when given) is passed as a ``?vdom=`` query on the proxied
+        FortiGate resource; without it the device chooses the VDOM.
+        """
         target = [f"/adom/{adom}/device/{device}"]
+        suffix = f"?{urlencode({'vdom': vdom})}" if vdom else ""
         members = self._proxy(
-            action="get", resource="/api/v2/monitor/virtual-wan/members", target=target
+            action="get",
+            resource=f"/api/v2/monitor/virtual-wan/members{suffix}",
+            target=target,
         )
         health = self._proxy(
             action="get",
-            resource="/api/v2/monitor/virtual-wan/health-check",
+            resource=f"/api/v2/monitor/virtual-wan/health-check{suffix}",
             target=target,
         )
         return members, health

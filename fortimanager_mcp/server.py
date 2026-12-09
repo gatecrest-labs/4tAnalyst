@@ -1,7 +1,7 @@
 """
 FortiManager MCP Server (7.4.x / 7.6.x compatible)
 
-Exposes nineteen read-only tools to Claude:
+Exposes twenty-three read-only tools to Claude:
   - get_system_status           : FortiManager version, hostname, serial, platform
   - get_ha_status               : FortiManager HA cluster status
   - get_adoms                   : List all administrative domains
@@ -21,6 +21,10 @@ Exposes nineteen read-only tools to Claude:
   - get_device_client_location  : Locate a client on detected-client inventory
   - get_device_sdwan            : Device-DB SD-WAN config (zones, members, health-checks)
   - get_device_sdwan_monitor    : Live SD-WAN runtime status (link state, bandwidth, SLA)
+  - list_sdwan_templates        : SD-WAN (wanprof) templates in an ADOM
+  - get_sdwan_template          : One SD-WAN template's metadata
+  - get_sdwan_template_config   : Config a template pushes (members, SLAs, steering rules)
+  - get_device_bgp              : Device-DB BGP config (AS, neighbors, networks)
 
 Connection parameters (two hosts + API keys) are loaded from credentials.yaml
 (gitignored).  Set CREDENTIALS_FILE env var to override the path.
@@ -150,6 +154,24 @@ def _validate_or_error(
     return adom, device, None
 
 
+def _require_device_in_adom(c: Any, adom: str, device: str) -> dict | None:
+    """Error dict unless `device` is managed in `adom`.
+
+    Device-DB paths (/pm/config/device/...) are not scoped by ADOM, so without
+    this a token limited to one ADOM could read another ADOM's device config.
+    """
+    try:
+        meta = c.get_device_meta(adom, device)
+    except Exception:
+        meta = {}
+    if not meta:
+        return {
+            "error": f"Device '{device}' was not found in ADOM '{adom}'.",
+            "error_code": "device_not_in_adom",
+        }
+    return None
+
+
 # ---------------------------------------------------------------------------
 # MCP server
 # ---------------------------------------------------------------------------
@@ -163,7 +185,9 @@ mcp = MCPServer(
         "search_address_objects to find objects by IP (searches both per-ADOM and global ADOM), "
         "get_interface_map for zone assignments, and get_routing_table for path analysis. "
         "get_device_client_location locates a client on a device's detected-inventory, and "
-        "get_device_sdwan/get_device_sdwan_monitor return SD-WAN config and live link status. "
+        "get_device_sdwan/get_device_sdwan_monitor return SD-WAN config and live link status, "
+        "list_sdwan_templates/get_sdwan_template_config read central SD-WAN templates, "
+        "and get_device_bgp reads a device's BGP config. "
         "All operations are read-only — no changes are made to policy."
     ),
 )
@@ -752,6 +776,8 @@ def get_device_sdwan(adom: str, device: str, vdom: str = "root") -> dict[str, An
         return {"error": message, "error_code": code}
     try:
         with _fortimanager_client() as c:
+            if err := _require_device_in_adom(c, adom, device):
+                return err
             return _query.get_device_sdwan(c, device, vdom=vdom)
     except Exception as e:
         message, code = safe_error(e)
@@ -763,7 +789,9 @@ def get_device_sdwan(adom: str, device: str, vdom: str = "root") -> dict[str, An
 # ---------------------------------------------------------------------------
 
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
-def get_device_sdwan_monitor(adom: str, device: str) -> dict[str, Any]:
+def get_device_sdwan_monitor(
+    adom: str, device: str, vdom: str = "root"
+) -> dict[str, Any]:
     """
     Return LIVE SD-WAN runtime status for a device: per-member link state
     and bandwidth, plus per-health-check SLA (latency/packet loss) per member.
@@ -772,6 +800,7 @@ def get_device_sdwan_monitor(adom: str, device: str) -> dict[str, Any]:
     ----------
     adom   : str — ADOM name (access-control check only)
     device : str — FortiGate device name (from get_devices)
+    vdom   : str — VDOM to query (default "root")
 
     Pairs with get_device_sdwan (config); this answers "how are the uplinks
     doing right now / is any member breaching SLA".
@@ -780,8 +809,119 @@ def get_device_sdwan_monitor(adom: str, device: str) -> dict[str, Any]:
     if err:
         return err
     try:
+        vdom = validate_object_name(vdom, kind="vdom")
         with _fortimanager_client() as c:
-            return _query.get_device_sdwan_monitor(c, adom, device)
+            return _query.get_device_sdwan_monitor(c, adom, device, vdom=vdom)
+    except Exception as e:
+        message, code = safe_error(e)
+        return {"error": message, "error_code": code}
+
+
+# ---------------------------------------------------------------------------
+# Tools: SD-WAN (wanprof) templates
+# ---------------------------------------------------------------------------
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+def list_sdwan_templates(adom: str, limit: int = 100) -> dict[str, Any]:
+    """
+    List the SD-WAN (wanprof) templates in an ADOM.
+
+    Parameters
+    ----------
+    adom  : str — ADOM name
+    limit : int — max templates returned (default 100). `total` is the number
+            before the limit: if it exceeds `count`, the list was cut.
+    """
+    adom, _, err = _validate_or_error(adom)
+    if err:
+        return err
+    try:
+        with _fortimanager_client() as c:
+            return _query.list_sdwan_templates(c, adom, limit=limit)
+    except Exception as e:
+        message, code = safe_error(e)
+        return {"error": message, "error_code": code}
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+def get_sdwan_template(adom: str, name: str) -> dict[str, Any]:
+    """
+    Return an SD-WAN template's metadata (name, type, scope). The config it
+    pushes (members, SLAs, rules) is read by get_sdwan_template_config.
+
+    Parameters
+    ----------
+    adom : str — ADOM name
+    name : str — template name (from list_sdwan_templates)
+    """
+    adom, _, err = _validate_or_error(adom)
+    if err:
+        return err
+    try:
+        name = validate_object_name(name, kind="SD-WAN template")
+        with _fortimanager_client() as c:
+            return _query.get_sdwan_template(c, adom, name)
+    except Exception as e:
+        message, code = safe_error(e)
+        return {"error": message, "error_code": code}
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+def get_sdwan_template_config(adom: str, name: str) -> dict[str, Any]:
+    """
+    Return the SD-WAN configuration a wanprof template pushes: zones, members,
+    health-checks (SLA) and steering rules (mode, priority-members). Secrets
+    such as health-check passwords are redacted.
+
+    Parameters
+    ----------
+    adom : str — ADOM name
+    name : str — template name (from list_sdwan_templates)
+    """
+    adom, _, err = _validate_or_error(adom)
+    if err:
+        return err
+    try:
+        name = validate_object_name(name, kind="SD-WAN template")
+        with _fortimanager_client() as c:
+            return _query.get_sdwan_template_config(c, adom, name)
+    except Exception as e:
+        message, code = safe_error(e)
+        return {"error": message, "error_code": code}
+
+
+# ---------------------------------------------------------------------------
+# Tool: get_device_bgp
+# ---------------------------------------------------------------------------
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+def get_device_bgp(
+    adom: str, device: str, vdom: str = "root", summary_only: bool = False
+) -> dict[str, Any]:
+    """
+    Return a FortiGate's device-DB BGP configuration (local AS, router-id,
+    neighbors, networks). Configuration only, not runtime state: it says which
+    neighbors are configured, not whether they are established. Neighbor
+    passwords are redacted.
+
+    Parameters
+    ----------
+    adom         : str  — ADOM name (access-control check only)
+    device       : str  — FortiGate device name (from get_devices)
+    vdom         : str  — VDOM to query (default "root")
+    summary_only : bool — omit the raw `bgp` object (very large per neighbor)
+    """
+    adom, device, err = _validate_or_error(adom, device)
+    if err:
+        return err
+    try:
+        vdom = validate_object_name(vdom, kind="vdom")
+        with _fortimanager_client() as c:
+            if err := _require_device_in_adom(c, adom, device):
+                return err
+            return _query.get_device_bgp(
+                c, device, vdom=vdom, summary_only=summary_only
+            )
     except Exception as e:
         message, code = safe_error(e)
         return {"error": message, "error_code": code}

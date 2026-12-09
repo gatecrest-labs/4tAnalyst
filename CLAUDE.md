@@ -85,7 +85,7 @@ python -m fwanalyst_server.admin create-user <username> --role admin|viewer
 
 ### fwanalyst_server/
 
-- **`server.py`** — single MCPServer aggregating all 45 per-package tools (via `add_tool`) + `plan_change` and `plan_fqdn_change` (47 total; `tests/test_fwanalyst_auth.py` asserts the count — update it when adding tools).
+- **`server.py`** — single MCPServer aggregating all 49 per-package tools (via `add_tool`) + `plan_change` and `plan_fqdn_change` (51 total; `tests/test_fwanalyst_auth.py` asserts the count — update it when adding tools).
 - **`context.py`** — Thin shared module: exports `allowed_adoms_var: ContextVar[set[str]]`. Lives here (not in `auth.py`) so `fortimanager_mcp` can import it without a circular dependency.
 - **`auth.py`** — `require_bearer(app, token, creds=None)` ASGI wrapper; constant-time compare; fail-closed (`AuthConfigError` on empty token). When `creds` is provided, resolves the bearer token to an allowed ADOM set via `_resolve_allowed_adoms()` and injects it into `allowed_adoms_var` for the duration of each request. Named per-engineer tokens from `server.tokens` are accepted in addition to the primary admin token.
 - **`rate_limit.py`** — `rate_limit(app, max_requests, window_seconds)` ASGI wrapper; per-`Mcp-Session-Id` sliding-window call budget, `429` past the limit (defaults 300 req/60s, `FW_ANALYST_RATE_LIMIT_MAX`/`FW_ANALYST_RATE_LIMIT_WINDOW_SECONDS`, `MAX=0` disables). Applied inside `require_bearer` in `__main__.py` so unauthenticated requests never consume budget.
@@ -120,7 +120,7 @@ python -m fwanalyst_server.admin create-user <username> --role admin|viewer
 
 **`query.py`** — high-level query helpers consumed by `server.py`. `search_policies` returns a structured dict `{policies, packages_searched, packages_failed, degraded}` — when `degraded` is True an empty match list must NOT be read as "no rule exists".
 
-**`server.py`** — MCPServer exposing 19 read-only tools. All tools that accept an `adom` parameter call `_require_adom(adom)` as their first line — hard-erroring if the caller's token is not allowed for that ADOM. `get_adoms()` silently filters the returned list to the caller's allowed set. In stdio/dev mode (no HTTP middleware, `allowed_adoms_var` unset) all tools default to full access.
+**`server.py`** — MCPServer exposing 23 read-only tools. All tools that accept an `adom` parameter call `_require_adom(adom)` as their first line — hard-erroring if the caller's token is not allowed for that ADOM. `get_adoms()` silently filters the returned list to the caller's allowed set. In stdio/dev mode (no HTTP middleware, `allowed_adoms_var` unset) all tools default to full access.
 - `get_system_status`, `get_ha_status` — FortiManager version/hostname/serial and HA cluster status (no ADOM param — not guarded)
 - `get_adoms`, `get_devices`, `search_devices` — discovery (search_devices filters get_devices client-side by name/platform/OS/connection status)
 - `search_policies(adom, device, src_ip, dst_ip, service)` — structured set-semantics policy search
@@ -133,7 +133,9 @@ python -m fwanalyst_server.admin create-user <username> --role admin|viewer
 - `get_device_interface_config(adom, device, vdom)` — Device-DB interface config with VLAN filtering
 - `get_device_client_location(adom, device, ip, mac, hostname)` — locate a client on detected-client inventory
 - `get_device_sdwan(adom, device, vdom)` — Device-DB SD-WAN config (zones, members, health-checks)
-- `get_device_sdwan_monitor(adom, device)` — live SD-WAN runtime status (link state, bandwidth, SLA)
+- `get_device_sdwan_monitor(adom, device, vdom)` — live SD-WAN runtime status (link state, bandwidth, SLA); an unanswered device is an error, never "no members"
+- `list_sdwan_templates(adom, limit)`, `get_sdwan_template(adom, name)`, `get_sdwan_template_config(adom, name)` — central wanprof SD-WAN templates and the config they push (members, SLAs, steering rules); secrets redacted via `mcp_common.redaction`
+- `get_device_bgp(adom, device, vdom, summary_only)` — device-DB BGP config (not runtime state)
 - `get_central_snat(adom, pkg)` — Central SNAT rules for outbound NAT investigation
 - `get_central_dnat(adom, pkg)` — Central DNAT rules/VIPs for inbound NAT investigation
 
