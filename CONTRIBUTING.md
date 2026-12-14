@@ -57,8 +57,11 @@ and must pass before merge:
 
 - **`unit-tests`** — `pytest -q tests/` with all packages installed, plus
   `pip-audit --skip-editable` against the resolved dependency set
-- **`gitleaks`** — scans the diff for committed secrets (API keys, tokens,
-  credentials); if it flags a false positive, fix the pattern rather than
+- **Security checks** (`.github/workflows/security-checks.yml`) — the shared
+  Gatecrest Labs workflow from `gatecrest-labs/.github`: CodeQL, a gitleaks
+  scan of the PR's commits for secrets (API keys, tokens, credentials), and
+  dependency review. These warn instead of failing for now; read the run's
+  summary, and if gitleaks flags a false positive, fix the pattern rather than
   suppressing the check
 - **`smoke-tests`** — containerised, auth-aware checks (`scripts/run_smoke.py`)
   against the unified server built from `docker-compose.ci.yml`
