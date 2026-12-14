@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   security:
-    uses: gatecrest-labs/.github/.github/workflows/security.yml@claude/shared-security-checks
+    uses: gatecrest-labs/.github/.github/workflows/security.yml@main
     permissions:
       contents: read
       actions: read
