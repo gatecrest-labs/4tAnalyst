@@ -1,0 +1,30 @@
+# Shared security checks: CodeQL, a gitleaks secret scan and dependency review.
+# The checks themselves live in gatecrest-labs/.github (docs/security-checks.md
+# there explains them). They warn instead of failing until `blocking: true`
+# is added under `with:`.
+name: Security checks
+
+on:
+  pull_request:
+  push:
+    branches: [main, development]
+  schedule:
+    - cron: "23 7 * * 1" # Mondays 07:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    uses: gatecrest-labs/.github/.github/workflows/security.yml@claude/shared-security-checks
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    with:
+      codeql-languages: '["python","javascript-typescript","actions"]'
