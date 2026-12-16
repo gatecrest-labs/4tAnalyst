@@ -71,6 +71,13 @@ and must pass before merge:
   the blocked words are stored only as SHA-256 hashes there, and any match is
   redacted from the check's own output, so nothing plaintext ever appears in
   a commit, a PR diff, or a CI log)
+- **Plugin version check** (`.github/workflows/plugin-version.yml`) — fails a
+  PR that changes a file shipped in the Claude Code plugin (a skill under
+  `.claude/skills/`, `.claude-plugin/plugin.json`, `policy_sanitize/`,
+  `scripts/policy_sanitize_cli.py` or `scripts/render_report.py`) without
+  raising `"version"` in `.claude-plugin/plugin.json`. Existing installs only
+  get an update when that number goes up. Run it locally with
+  `python3 scripts/check_plugin_version.py --base origin/development`
 
 A PR that fails any of these gates will not be merged. If you add a new MCP
 server or dependency, run `pip-audit` locally first so vulnerable pins are

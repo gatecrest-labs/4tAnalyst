@@ -128,6 +128,20 @@ PYTHONPATH=. python scripts/sync_eval_mocks.py
 These run in the normal `unit-tests` CI job and make no model calls. All data
 in them is synthetic (lab device names, RFC 1918 addresses, made-up tickets).
 
+### Version check (free, every PR)
+
+Claude Code only offers an update to people who already installed the plugin
+when `"version"` in `.claude-plugin/plugin.json` goes up. A skill or script
+change with the same number never reaches them. `scripts/check_plugin_version.py`,
+run by `.github/workflows/plugin-version.yml`, fails a pull request that
+changes a skill, the plugin manifest, `policy_sanitize/`,
+`scripts/policy_sanitize_cli.py` or `scripts/render_report.py` without raising
+the version, and names the files and a suggested next number. Server code,
+tests, evals and docs don't need a bump. To release a plugin change: raise the
+version (for example 0.2.0 to 0.2.1), add it to `Changelog.md`, merge into
+`development`, then sync `development` into `main`, which is the branch
+Claude Code installs from.
+
 ### Claude evals (on demand, costs model usage)
 
 `evals/` holds a [`claude plugin eval`](https://code.claude.com/docs/en/plugin-evals)
