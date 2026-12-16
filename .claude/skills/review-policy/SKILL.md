@@ -28,9 +28,14 @@ by a local, deterministic command from the findings you write.
 
 - **Read** only that one sanitized file (and the findings file you write).
 - **Write** ONLY `output/policy-review/<run-id>.findings.json`.
-- **Bash** ONLY the single command
-  `uv run python -m policy_sanitize render-review --input output/policy-review/<run-id>.findings.json --out-dir output/policy-review`
-  (plus the path resolution check above).
+- **Bash** ONLY the single render command (plus the path resolution check
+  above). From the installed plugin it is
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/policy_sanitize_cli.py" render-review --input output/policy-review/<run-id>.findings.json --out-dir output/policy-review`.
+  Claude Code fills in `${CLAUDE_PLUGIN_ROOT}` with the plugin's folder. If it
+  still reads `${CLAUDE_PLUGIN_ROOT}` literally, you are in a 4tAnalyst clone:
+  run `uv run python -m policy_sanitize render-review --input output/policy-review/<run-id>.findings.json --out-dir output/policy-review`
+  from the repo root instead. Use one of these two forms, never both. If
+  `python3` isn't found (common on Windows), use `python` in the plugin form.
 - No URL fetches, no other files, no other commands. Do not write markdown
   reports.
 
@@ -59,7 +64,7 @@ by a local, deterministic command from the findings you write.
    - rule-set patterns: missing explicit deny, ordering problems
 4. Write the findings JSON to `output/policy-review/<run-id>.findings.json`
    (`output/` is gitignored) using the schema below.
-5. Run the single `render-review` command above. It validates the findings
+5. Run the single `render-review` command above (plugin or clone form). It validates the findings
    and writes `output/policy-review/policy-review-<run-id>.html`. Exit `0`
    prints `report: <path>`; exit `2` means the findings were rejected — fix
    the findings JSON (never the command) and re-run.
@@ -96,7 +101,9 @@ on to `scope_limits`.
 ## Map-back
 
 Remind the engineer that mapping back is a separate local step they run
-themselves:
+themselves. From the plugin:
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/policy_sanitize_cli.py" map-back --run-id <ID> --input output/policy-review/policy-review-<ID>.html --output ~/policy-mapped/policy-review-<ID>.html`
+From a clone:
 `uv run python -m policy_sanitize map-back --run-id <ID> --input output/policy-review/policy-review-<ID>.html --output ~/policy-mapped/policy-review-<ID>.html`.
 The mapped report contains REAL values and must not be pasted back into
 Claude; never read anything under `~/policy-mapped/`.

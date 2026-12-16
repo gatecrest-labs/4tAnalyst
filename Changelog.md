@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Unreleased] — 2026-12-16
+
+### Added
+
+#### Quick start for non-engineers
+- **`docs/quick-start.md`**: one page for managers and reviewers who want to use 4tAnalyst in Claude Code without cloning this repo or learning git. It covers what the laptop needs, asking the admin for a token, installing the plugin with `/plugin install 4tanalyst --marketplace gatecrest-labs/4tanalyst`, checking the connection with `/mcp`, a first `/analyze-request`, updating, and common errors. Linked from the top of README.md, the README docs table, `docs/plugin.md`, `docs/workstation-onboarding.md`, `docs/installation.md` and `docs/troubleshooting.md`.
+- The page states two requirements found while writing it: Claude Code needs the `git` program on `PATH` to download the plugin, even though the user never runs git, and Python 3.11+ for the local report and sanitizer scripts. It also says plainly that there is no separate view-only token, because every 4tAnalyst tool only reads from FortiManager; what the admin can limit is the token's ADOMs.
+
+#### `/sanitize-policy` and `/review-policy` work from the plugin, with no clone
+- **`scripts/policy_sanitize_cli.py`** runs the offline `policy_sanitize` package that already ships inside the plugin (the plugin is a copy of the repo). It puts the plugin folder first on the import path, refuses to run if another copy would be imported instead, and hands every argument to the package's own CLI, so no `uv`, `pip install` or clone is needed. Stdlib only.
+- Both skills now run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/policy_sanitize_cli.py" …` and fall back to `uv run python -m policy_sanitize …` in a clone. `/review-policy` still allows exactly one render command, in one of those two forms.
+- The raw export still never leaves the workstation or passes through Claude. **`tests/test_policy_sanitize_plugin.py`** runs the launcher from a plugin-shaped copy with no `.git`, from an unrelated folder, and checks that no raw value reaches stdout, stderr or the sanitized output, that the map lands in `~/.local/share/4tanalyst/sanitize/`, that nothing is written into the plugin folder, and that errors don't echo argument values.
+- The engineer's own deny rules are unchanged: `Read(~/policy-exports/**)`, `Read(~/.local/share/4tanalyst/**)`, `Read(~/.config/4tanalyst/**)`, `Read(~/policy-mapped/**)`.
+- Plugin version is now `0.2.0`, so `claude plugin update 4tanalyst@gatecrest-labs` delivers these changes to existing installs.
+
+### Security
+
+#### Maps and map-back output refused inside the installed plugin folder
+- `policy_sanitize/store.py` treated only a folder with `.git` as the repository. A plugin install can be a copy with no `.git`, so a map or a map-back file with real values could have been written inside the plugin folder (which an update also replaces). The check now also stops at a folder holding `.claude-plugin/plugin.json`, so the plugin folder is refused like a clone or a synced folder.
+
+### Documentation
+- `docs/plugin.md`: the shell `claude plugin install` doesn't ask for the server URL and token, so the page now says to run `/plugin configure 4tanalyst@gatecrest-labs` afterwards (also how to change either value later), lists what the laptop needs, and describes the bundled sanitizer.
+- `/analyze-request`, `/sanitize-policy` and `/review-policy` tell Claude to use `python` when `python3` isn't found, which is common on Windows.
+- `docs/usage.md`, `docs/engineer-workflow.md` and the README mention that the sanitizer runs from a plugin install too.
+
+---
+
 ## [Unreleased] — 2026-12-14
 
 ### Security

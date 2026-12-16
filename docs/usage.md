@@ -205,7 +205,7 @@ Gets a ranked risk review of a whole rule set without sending real identifiers t
 /sanitize-policy
 ```
 
-Claude runs `uv run python -m policy_sanitize sanitize --input ~/policy-exports/export-1.json --out-dir ~/policy-sanitized --strict` and relays only the summary lines (run id, output path, counts, `verifier: clean`). Then:
+Claude runs `uv run python -m policy_sanitize sanitize --input ~/policy-exports/export-1.json --out-dir ~/policy-sanitized --strict` (from a plugin install, the same arguments through the bundled `scripts/policy_sanitize_cli.py` launcher, with no clone needed) and relays only the summary lines (run id, output path, counts, `verifier: clean`). Then:
 
 ```
 /review-policy ~/policy-sanitized/sanitized-<run-id>-1.json
