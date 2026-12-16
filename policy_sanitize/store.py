@@ -34,8 +34,15 @@ def new_run_id() -> str:
 
 
 def _repo_root() -> Path | None:
+    """The clone or installed plugin folder this package runs from, if any.
+
+    A clone has `.git`; a Claude Code plugin install is a copy of the repo with
+    `.claude-plugin/plugin.json` and may have no `.git`. Maps and map-back
+    output must never land in either (a plugin folder is also replaced on
+    every update).
+    """
     for p in Path(__file__).resolve().parents:
-        if (p / ".git").exists():
+        if (p / ".git").exists() or (p / ".claude-plugin" / "plugin.json").is_file():
             return p
     return None
 

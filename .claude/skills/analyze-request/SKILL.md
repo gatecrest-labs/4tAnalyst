@@ -105,6 +105,8 @@ in `${CLAUDE_PLUGIN_ROOT}` with the plugin's folder. When it runs from a
 4tAnalyst repo clone instead and the path above still reads
 `${CLAUDE_PLUGIN_ROOT}` literally, use `scripts/render_report.py` from the
 repo root (`uv run python scripts/render_report.py ...` works too).
+If `python3` isn't found (common on Windows), use `python` with the same
+arguments.
 
 Replace `<active-model-name>` with the model powering this session (e.g. `"Claude Sonnet 5"`, `"Claude Opus 5"`) — visible in the Claude Code status bar or `/config`. Replace `<estimated-cost>` with a rough USD estimate for this session (e.g. `"0.08"` for a typical single-firewall analysis at Sonnet pricing; omit the flag entirely if unknown).
 

@@ -4,6 +4,10 @@
 commands from any folder without keeping a clone of this repo or editing
 `.mcp.json` by hand.
 
+> **Not an engineer?** [Quick start for non-engineers](quick-start.md) walks
+> through the same install step by step, with no git or repository knowledge
+> needed.
+
 ## Install
 
 You need Claude Code 2.1.275 or later and your client token from the admin
@@ -22,7 +26,11 @@ claude plugin marketplace add gatecrest-labs/4tanalyst
 claude plugin install 4tanalyst@gatecrest-labs
 ```
 
-When the plugin is enabled, Claude Code asks for two values:
+The in-session `/plugin install` asks for two values when it installs the
+plugin. The shell `claude plugin install` doesn't ask; it prints a reminder,
+so run `/plugin configure 4tanalyst@gatecrest-labs` in Claude Code afterwards
+(or pass `--config KEY=VALUE` to the install). The same `/plugin configure`
+command changes either value later.
 
 | Setting | What to enter |
 |---|---|
@@ -35,6 +43,20 @@ Run `/mcp` to confirm the `4tanalyst` server shows as connected.
 
 Update with `claude plugin update 4tanalyst@gatecrest-labs`.
 
+### What the laptop needs
+
+- **Git**, even though you never run it. Claude Code clones the marketplace
+  repository with the `git` program on your `PATH`; without it, the add fails
+  with `Command 'git' not found or is in an unsafe location`. On Windows,
+  install Git for Windows.
+- **github.com reachable**, because this marketplace is a public GitHub
+  repository.
+- **Python 3.11 or later**, for the local steps: `render_report.py` (report
+  files from `/analyze-request`) and the bundled sanitizer
+  (`/sanitize-policy`, `/review-policy`). No `uv` or `pip install` is needed.
+  On Windows, where `python3` is often missing, the skills fall back to
+  `python`.
+
 ### What the plugin includes
 
 - The ten engineer skills: `/analyze-request`, `/check-policy`,
@@ -46,11 +68,25 @@ Update with `claude plugin update 4tanalyst@gatecrest-labs`.
 - `scripts/render_report.py`, which `/analyze-request` runs locally to write
   `report.html` and `implementation.conf` under `output/` in your current
   folder.
+- The offline `policy_sanitize` package and its launcher,
+  `scripts/policy_sanitize_cli.py`, which `/sanitize-policy` and
+  `/review-policy` run on your workstation:
 
-`/sanitize-policy` and `/review-policy` run the offline `policy_sanitize`
-package on your workstation. They still need a 4tAnalyst clone with that
-package installed (`uv pip install -e policy_sanitize/`), because the raw
-export must never leave your machine or pass through Claude.
+  ```
+  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/policy_sanitize_cli.py" sanitize --input ~/policy-exports/export-1.json --out-dir ~/policy-sanitized --strict
+  ```
+
+  The plugin is a copy of this repository, so the package sits next to
+  `scripts/` in the plugin's folder; the launcher puts that folder first on
+  the import path, refuses to run if another copy would be imported instead,
+  and passes every argument to the package's own CLI. Nothing changes about
+  what stays local: the raw export is read only by that local process and
+  never passes through Claude, the real-to-fake map stays in
+  `~/.local/share/4tanalyst/sanitize/`, and the CLI refuses to write maps or
+  map-back output inside the plugin's folder (which an update replaces) as
+  well as inside a clone or a synced folder. `tests/test_policy_sanitize_plugin.py`
+  runs the launcher from a plugin-shaped copy with no `.git` and checks all of
+  this. From a clone, `uv run python -m policy_sanitize …` still works.
 
 ### Clone workflow still works
 

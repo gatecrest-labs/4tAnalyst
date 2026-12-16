@@ -251,7 +251,7 @@ sudo -u 4tanalyst bash -c "
 
 ## Engineer workstations
 
-Engineers need only Claude Code — no API credentials, no local server. Python 3.11+ and uv are needed only for the local `/sanitize-policy` workflow (the stdlib-only `policy_sanitize` package).
+Engineers need only Claude Code — no API credentials, no local server. With the [Claude Code plugin](plugin.md) (the easiest route, and the one in the [Quick start for non-engineers](quick-start.md)) they also need Git installed for Claude Code to download the plugin, and Python 3.11+ for the local report and sanitizer scripts; no `uv` or clone. With the sparse checkout below, Python 3.11+ and uv are needed only for the local `/sanitize-policy` workflow (the stdlib-only `policy_sanitize` package).
 
 ### 1. Install Claude Code
 

@@ -9,6 +9,8 @@ An AI assistant for firewall change request analysis. Engineers interact with it
 
 > Note: This is an independent open-source project and is not affiliated with, endorsed by, or supported by Fortinet, Inc. FortiManager is a trademark of Fortinet, Inc.
 
+> **New to 4tAnalyst and not an engineer?** Start with the [Quick start for non-engineers](docs/quick-start.md). You install it as a Claude Code plugin and never touch git or this repository.
+
 > Note: This a work in progress. It will change as I continue to build it out. Any recommendations are encouraged. 
 
 ## What it does
@@ -43,7 +45,7 @@ Other workflows, each with its own slash command and HTML report:
 
 - `/analyze-psirt` — assess a Fortinet PSIRT advisory against the live fleet
 - `/analyze-hygiene` — turn a Rule Hygiene run's findings into per-finding CLI remediation
-- `/sanitize-policy` + `/review-policy` — sanitize a Rule Review policy export locally with the offline `policy_sanitize` package (real IPs, hostnames and site names replaced by consistent fakes; the raw export is never read by Claude), then get a ranked risk review as `output/policy-review/policy-review-<run-id>.html`. Map real values back locally with `uv run python -m policy_sanitize map-back`.
+- `/sanitize-policy` + `/review-policy` — sanitize a Rule Review policy export locally with the offline `policy_sanitize` package (real IPs, hostnames and site names replaced by consistent fakes; the raw export is never read by Claude), then get a ranked risk review as `output/policy-review/policy-review-<run-id>.html`. Map real values back locally with `uv run python -m policy_sanitize map-back`. The sanitizer ships in the plugin, so these two commands work without a clone too.
 
 ### What the report looks like
 
@@ -114,7 +116,7 @@ Engineers without Entra access keep using their static token. An invalid or expi
    ```
    /plugin install 4tanalyst --marketplace gatecrest-labs/4tanalyst
    ```
-   (The clone-and-`.mcp.json` setup in [Configuration](docs/configuration.md) still works.)
+   (The clone-and-`.mcp.json` setup in [Configuration](docs/configuration.md) still works. For someone who doesn't use git, send them the [Quick start for non-engineers](docs/quick-start.md).)
 5. Open any directory in Claude Code and type `/analyze-request`
 
 Running tests and CI
@@ -128,6 +130,7 @@ Running tests and CI
 
 | Doc | Contents |
 |---|---|
+| [Quick start for non-engineers](docs/quick-start.md) | Managers and reviewers: install the plugin and run a first command, no git needed |
 | [Installation](docs/installation.md) | Server and workstation setup, step by step |
 | [Configuration](docs/configuration.md) | `credentials.yaml` reference, environment variables |
 | [Usage](docs/usage.md) | Slash commands with real examples |

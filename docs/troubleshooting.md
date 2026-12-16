@@ -159,6 +159,17 @@ The count is the number of letter+digit identifiers (device names such as `fw01`
 
 ---
 
+## Plugin install problems (laptop)
+
+| What you see | What to do |
+|---|---|
+| `Failed to clone marketplace repository: Command 'git' not found or is in an unsafe location` | Claude Code downloads the plugin with git, so Git must be installed and on `PATH` even for people who never use it. Install Git (Git for Windows on Windows), open a new terminal, and run the add again |
+| `userConfig options not yet set` after `claude plugin install` | The shell install doesn't ask for the server URL and token. Run `/plugin configure 4tanalyst@gatecrest-labs` in Claude Code |
+| `python3` not found when a command saves a report or sanitizes an export | Install Python 3.11 or later. On Windows the command is usually `python`; the skills fall back to it |
+| `error: policy_sanitize needs Python 3.11 or later` | The bundled sanitizer launcher found an older Python. Install 3.11 or later |
+
+For the whole setup in plain steps, see [Quick start for non-engineers](quick-start.md).
+
 ## Getting more detail from the servers
 
 To see server-level logs, run a server manually with logging enabled:
