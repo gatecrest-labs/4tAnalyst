@@ -1,0 +1,28 @@
+name: Plugin version check
+
+# Fails a pull request that changes files shipped in the Claude Code plugin
+# (skills, the plugin manifest, the bundled sanitizer and report scripts)
+# without raising "version" in .claude-plugin/plugin.json. Claude Code only
+# offers an update to existing installs when that version goes up.
+# Runs on every pull request so it can be a required check; it passes at once
+# when no plugin files changed. The file list is in scripts/check_plugin_version.py.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  version-bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the plugin version was raised
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/check_plugin_version.py --base "$BASE_SHA" --head "$HEAD_SHA"

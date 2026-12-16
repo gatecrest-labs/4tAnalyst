@@ -8,6 +8,12 @@ All notable changes to this project are documented here.
 
 ### Added
 
+#### Plugin version check
+- **`.github/workflows/plugin-version.yml`** runs **`scripts/check_plugin_version.py`** on every pull request. It fails when a file shipped in the Claude Code plugin changed but `"version"` in `.claude-plugin/plugin.json` did not go up, lists the files, and suggests the next number. Claude Code only offers an update to existing installs when that version rises, so a forgotten bump means nobody who already installed the plugin gets the change.
+- Plugin files are the skills in `.claude/skills/`, `.claude-plugin/plugin.json`, `policy_sanitize/`, `scripts/policy_sanitize_cli.py` and `scripts/render_report.py`. Server packages, tests, evals and docs need no bump. The check compares against where the branch started, so a `development` to `main` sync passes when `development` already carries the bump. Stdlib only; a version going down also fails.
+- **`tests/test_check_plugin_version.py`** runs the check against throwaway git repos and also fails if a skill starts running a script through `${CLAUDE_PLUGIN_ROOT}` that the check doesn't cover.
+- `CONTRIBUTING.md` lists the new gate, and `docs/plugin.md` explains how to release a plugin change.
+
 #### Quick start for non-engineers
 - **`docs/quick-start.md`**: one page for managers and reviewers who want to use 4tAnalyst in Claude Code without cloning this repo or learning git. It covers what the laptop needs, asking the admin for a token, installing the plugin with `/plugin install 4tanalyst --marketplace gatecrest-labs/4tanalyst`, checking the connection with `/mcp`, a first `/analyze-request`, updating, and common errors. Linked from the top of README.md, the README docs table, `docs/plugin.md`, `docs/workstation-onboarding.md`, `docs/installation.md` and `docs/troubleshooting.md`.
 - The page states two requirements found while writing it: Claude Code needs the `git` program on `PATH` to download the plugin, even though the user never runs git, and Python 3.11+ for the local report and sanitizer scripts. It also says plainly that there is no separate view-only token, because every 4tAnalyst tool only reads from FortiManager; what the admin can limit is the token's ADOMs.
