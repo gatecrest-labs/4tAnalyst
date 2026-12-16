@@ -1,7 +1,7 @@
 {
   "name": "4tanalyst",
   "displayName": "4tAnalyst",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Firewall change analysis for FortiGate and FortiManager: zone verdicts, existing-rule search, object reuse, rule placement and exact CLI from a deterministic planner, plus PSIRT, rule-hygiene and policy-review workflows.",
   "author": { "name": "Gatecrest Labs" },
   "homepage": "https://github.com/gatecrest-labs/4tanalyst",

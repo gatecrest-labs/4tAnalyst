@@ -1,5 +1,7 @@
 # 4tAnalyst Workstation Onboarding
 
+> **Don't use git, or just want to use the commands?** Follow the [Quick start for non-engineers](quick-start.md) instead. It installs 4tAnalyst as a Claude Code plugin, with no clone, and every command works from it, including `/sanitize-policy` and `/review-policy`.
+
 One page to get a firewall engineer's laptop working. If you're deploying or maintaining the *server*, see `docs/installation.md` and `docs/engineer-workflow.md` §1 instead — this page is checkout/verify steps only.
 
 You never install Python, credentials, or MCP server packages locally, and you never handle FortiManager/4THealth API keys — those live only on the central server (see `SECURITY.md`).

@@ -80,10 +80,22 @@ If missing, tell the engineer to create it (or pass `--no-terms` if they
 accept IP/host-only sanitizing).
 
 ### Step 3 — Run the CLI
+The sanitizer ships inside the 4tanalyst plugin, so a plugin install needs no
+clone, `uv` or `pip install`, only Python 3.11 or later:
+
 ```
-uv run python -m policy_sanitize sanitize --input ~/policy-exports/export-1.json \
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/policy_sanitize_cli.py" sanitize --input ~/policy-exports/export-1.json \
     --out-dir ~/policy-sanitized [--terms PATH | --no-terms] [--strict]
 ```
+
+When this skill comes from the installed plugin, Claude Code fills in
+`${CLAUDE_PLUGIN_ROOT}` with the plugin's folder. When it runs from a
+4tAnalyst clone instead and the path above still reads `${CLAUDE_PLUGIN_ROOT}`
+literally, run the same arguments from the repo root as
+`uv run python -m policy_sanitize sanitize ...`. Either form runs the same
+local code, and the raw export never passes through Claude.
+If `python3` isn't found (common on Windows), use `python` with the same
+arguments.
 Use the engineer's neutral `export-*.json` path. The output dir must NOT be under `~/policy-exports/` and must not be inside the repo or a OneDrive/CloudStorage path; use `~/policy-sanitized/`. `--input` may be repeated (every input must be an `export-*.json` name). Recommend `--strict` for production use.
 
 ### Step 4 — Relay only CLI output
@@ -107,6 +119,17 @@ Tell the engineer to run `/review-policy <sanitized path>`.
 
 ## Map-back and purge (local, by the engineer)
 
+From a plugin install:
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/policy_sanitize_cli.py" map-back --run-id <ID> \
+    --input output/policy-review/policy-review-<ID>.html \
+    --output ~/policy-mapped/policy-review-<ID>.html
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/policy_sanitize_cli.py" purge
+```
+
+From a clone (repo root):
+
 ```
 uv run python -m policy_sanitize map-back --run-id <ID> \
     --input output/policy-review/policy-review-<ID>.html \
@@ -115,6 +138,6 @@ uv run python -m policy_sanitize purge
 ```
 **The mapped output contains REAL values and must never be pasted into
 Claude.** Everything under `~/policy-mapped/` holds REAL values: never read,
-cat, list, or open anything there. The CLI refuses output paths inside the repo or OneDrive. Maps are
+cat, list, or open anything there. The CLI refuses output paths inside the repo, the installed plugin's folder or OneDrive. Maps are
 stored in `~/.local/share/4tanalyst/sanitize/`; `purge` removes expired maps
 (older than 30 days).
