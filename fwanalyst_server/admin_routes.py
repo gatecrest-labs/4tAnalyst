@@ -31,6 +31,7 @@ from fwanalyst_server.admin_auth import (
     record_failure,
 )
 from fwanalyst_server.analytics import AnalyticsDB
+from mcp_common.errors import public_message
 
 
 def create_router(
@@ -225,7 +226,7 @@ def create_router(
         try:
             create_user(body["username"], body["role"], body["password"], users_path)
         except ValueError as e:
-            return JSONResponse({"detail": str(e)}, status_code=409)
+            return JSONResponse({"detail": public_message(e)}, status_code=409)
         return JSONResponse({}, status_code=201)
 
     @router.delete("/api/admin/users/{username}")
@@ -242,7 +243,7 @@ def create_router(
         try:
             delete_user(username, users_path)
         except KeyError as e:
-            return JSONResponse({"detail": str(e)}, status_code=404)
+            return JSONResponse({"detail": public_message(e)}, status_code=404)
         return JSONResponse({}, status_code=204)
 
     @router.put("/api/admin/users/{username}/role")
@@ -275,7 +276,7 @@ def create_router(
         try:
             reset_password(username, body["password"], users_path)
         except KeyError as e:
-            return JSONResponse({"detail": str(e)}, status_code=404)
+            return JSONResponse({"detail": public_message(e)}, status_code=404)
         return JSONResponse({})
 
     # ---------- Token / ADOM management API ----------

@@ -1,4 +1,12 @@
-from mcp_common.errors import safe_error, sanitize_message
+import logging
+
+from mcp_common.errors import (
+    DEFAULT_PUBLIC,
+    internal_error,
+    public_message,
+    safe_error,
+    sanitize_message,
+)
 
 
 def test_sanitize_message_strips_url_paths():
@@ -49,3 +57,32 @@ def test_sanitize_message_strips_dotted_hostname():
     assert "fmg-prod-01.corp.internal" not in result
     assert "<host>" in result
     assert "timed out" in result
+
+
+# --- public_message / internal_error (web routes) ---------------------------
+
+
+def test_public_message_returns_the_written_text_without_keyerror_quotes():
+    # str(KeyError("x")) is "'x'"; the route should show the sentence as written.
+    assert public_message(KeyError("User 'ghost' not found.")) == "User 'ghost' not found."
+    assert public_message(ValueError("User 'a' already exists.")) == "User 'a' already exists."
+
+
+def test_public_message_never_includes_the_exception_type():
+    assert "ValueError" not in public_message(ValueError("bad input"))
+
+
+def test_public_message_falls_back_when_there_is_no_message():
+    assert public_message(KeyError()) == DEFAULT_PUBLIC
+    assert public_message(ValueError("   "), "Try again.") == "Try again."
+    assert public_message(KeyError(42), "Try again.") == "Try again."
+
+
+def test_internal_error_logs_details_and_returns_fixed_sentence(caplog):
+    log = logging.getLogger("test.internal_error")
+    exc = RuntimeError("/srv/app/templates/x.html line 9: secret detail")
+    with caplog.at_level(logging.ERROR, logger="test.internal_error"):
+        msg = internal_error(log, "Report rendering failed", exc)
+    assert msg == "Report rendering failed. Details are in the server log."
+    assert "secret detail" not in msg and "RuntimeError" not in msg
+    assert "secret detail" in caplog.text and "RuntimeError" in caplog.text

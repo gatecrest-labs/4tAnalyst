@@ -4,10 +4,24 @@ Tool functions log the full exception server-side (with call context) but
 must not echo raw internal details — API URL paths, endpoint structure —
 back to the caller. ``safe_error`` returns a (message, category) pair safe
 to put directly into a tool's JSON response.
+
+Web routes (the admin UI and the report download) follow the same split:
+
+* **Expected errors** the app raises on purpose with a message written for
+  the person using it, such as ``ValueError("User 'x' already exists.")`` or
+  ``KeyError("User 'x' not found.")``. Show the message with
+  :func:`public_message`: it returns the text the error was written with,
+  never the exception's type, repr or traceback.
+* **Unexpected failures** (a library, the disk, a renderer) whose text can
+  carry file paths, hostnames or internals. Log them in full with
+  :func:`internal_error` and show the fixed sentence it returns.
+
+Never put ``str(exc)``, ``repr(exc)`` or a traceback in an HTTP response.
 """
 
 from __future__ import annotations
 
+import logging
 import re
 
 _PATH_PATTERN = re.compile(r"/[A-Za-z0-9_./-]*/[A-Za-z0-9_-]+")
@@ -44,3 +58,30 @@ def safe_error(exc: Exception) -> tuple[str, str]:
 
     message = sanitize_message(str(exc)) or _FALLBACK_MESSAGE
     return message, "internal_error"
+
+
+DEFAULT_PUBLIC = "The request could not be completed."
+
+
+def public_message(exc: BaseException, fallback: str = DEFAULT_PUBLIC) -> str:
+    """The message an expected, app-raised error was written with.
+
+    Reads the first argument rather than ``str(exc)``: ``str()`` of a
+    ``KeyError`` wraps its message in quotes, and neither form should carry
+    the exception type. Falls back to ``fallback`` when there is no message.
+    """
+    msg = exc.args[0] if exc.args else ""
+    if isinstance(msg, str) and msg.strip():
+        return msg
+    return fallback
+
+
+def internal_error(log: logging.Logger, message: str, exc: BaseException) -> str:
+    """Log an unexpected failure in full; return ``message`` for the caller.
+
+    ``message`` is a fixed sentence such as "Report rendering failed"; the
+    returned text adds a pointer to the server log. The exception's text and
+    traceback go only to ``log``.
+    """
+    log.error("%s: %s: %s", message, type(exc).__name__, exc, exc_info=exc)
+    return f"{message}. Details are in the server log."

@@ -194,14 +194,18 @@ def _build_extra_fmg_clients() -> list:
     from fortimanager_mcp.client import FortiManagerClient
 
     cfg = _load_credentials().get("fortimanager", {})
-    hosts = [(h.get("host", ""), h.get("api_key", "")) for h in cfg.get("hosts", [])]
-    hosts = [(h, k) for h, k in hosts if h and k]
+    # Keep each host entry as its config dict. Unpacking (host, api_key) pairs
+    # out of enumerate() made the host name indistinguishable from the key to
+    # static analysis (CodeQL py/clear-text-logging-sensitive-data); the key
+    # is read only where it is handed to the client and is never logged.
+    entries = [h for h in cfg.get("hosts", []) if h.get("host") and h.get("api_key")]
     extra = []
-    for i, (host, key) in enumerate(hosts[1:], 1):
+    for i, entry in enumerate(entries[1:], 1):
+        host = entry["host"]
         label = f"FortiManager (backup {i}: {host})"
         try:
             client = FortiManagerClient(
-                primary_host=host, primary_key=key,
+                primary_host=host, primary_key=entry["api_key"],
                 port=cfg.get("port", 443),
                 verify_ssl=cfg.get("verify_ssl", True),
                 version=str(cfg.get("version", "7.4")),
@@ -533,6 +537,8 @@ def build_report(
     sys.path.insert(0, str(_REPO_ROOT / "scripts"))
     from render_report import PayloadError, render_psirt_html, validate_psirt_payload
 
+    from mcp_common.errors import internal_error, public_message
+
     if detail not in ("summary", "adom", "all"):
         return {"error": "detail must be 'summary', 'adom' or 'all'"}
     if adom and detail == "summary":
@@ -571,7 +577,8 @@ def build_report(
     try:
         validate_psirt_payload(payload)
     except PayloadError as exc:
-        return {"error": str(exc)}
+        # Validator messages are written by this repo for the caller.
+        return {"error": public_message(exc, "The assessment payload is not valid.")}
 
     if detail == "adom":
         known = sorted({f.get("adom", "") for f in payload.get("findings", [])})
@@ -581,7 +588,7 @@ def build_report(
     try:
         html_content = render_psirt_html(payload, detail=detail, adom=adom)
     except Exception as exc:
-        return {"error": f"render failed: {exc}"}
+        return {"error": internal_error(logger, "Report rendering failed", exc)}
 
     adv_id = payload.get("advisory", {}).get("advisory_id", "") or advisory_id or "unknown-advisory"
     return {"html_content": html_content, "advisory_id": adv_id}

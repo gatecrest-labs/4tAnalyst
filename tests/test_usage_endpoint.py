@@ -127,3 +127,25 @@ def test_psirt_report_route_missing_cache_is_404(client):
     c, _ = client
     r = c.get("/api/psirt/FG-IR-00-000/report", headers={"Authorization": "Bearer admintoken"})
     assert r.status_code == 404
+
+
+def test_psirt_report_route_render_failure_hides_exception_text(client, monkeypatch):
+    import sys
+    from pathlib import Path
+
+    c, _ = client
+    server = _seed_report()
+    sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+    import render_report
+
+    def _boom(*_a, **_kw):
+        raise RuntimeError("/opt/4tanalyst/scripts/templates/psirt.html: internal detail")
+
+    monkeypatch.setattr(render_report, "render_psirt_html", _boom)
+    try:
+        r = c.get("/api/psirt/FG-IR-24-778/report", headers={"Authorization": "Bearer admintoken"})
+        assert r.status_code == 404
+        assert r.json() == {"error": "Report rendering failed. Details are in the server log."}
+        assert "internal detail" not in r.text and "RuntimeError" not in r.text
+    finally:
+        server._assessment_cache.pop("FG-IR-24-778", None)
