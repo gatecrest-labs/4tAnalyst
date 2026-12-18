@@ -38,6 +38,7 @@ Each MCP server is an independent Python package under its own directory. To add
 - MCP server changes should include a manual smoke test result in the PR description
 - Do not commit `credentials.yaml`, `policy_db.json`, or any file containing internal IPs, hostnames, or API keys
 - Update `docs/` if the change affects installation, configuration, or usage
+- Never put `str(exc)`, `repr(exc)` or a traceback in an HTTP or tool response. Show a message the app itself wrote with `mcp_common.errors.public_message(exc)`; for anything unexpected, log it with `mcp_common.errors.internal_error(logger, "Fixed sentence", exc)` and return the sentence it gives back. Tool functions keep using `safe_error`
 
 ## Testing and CI gates
 

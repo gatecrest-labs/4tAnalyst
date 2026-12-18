@@ -71,7 +71,7 @@ python -m fwanalyst_server.admin create-user <username> --role admin|viewer
 | `psirt` / `psirt_mcp` | **New** | Deterministic PSIRT advisory assessment — matches Fortinet advisory version ranges + workarounds against the live fleet (FortiGate + FortiManager), exploit-aware priority scoring, HTML report. No auto-remediation. |
 | `hygiene` / `hygiene_mcp` | **New** | Deterministic Rule Hygiene fix assessment — parses a completed hygiene run's JSON/CSV findings, cross-references the live policy package, and generates per-finding FortiGate CLI remediation. No auto-remediation. HTML report. |
 | `policy_sanitize` | **New** | Stdlib-only offline sanitizer for Rule Review policy JSON exports — replaces real IPv4/IPv6 addresses, hostnames and terms with consistent fakes, keeps a local map for map-back, verifies no leaks (fail-closed). Run locally; Claude never reads the raw export. `render-review` renders `/review-policy` findings as a self-contained HTML report under `output/policy-review/`. |
-| `mcp_common` | **Complete** | Shared input validation, sanitized errors, and log masking used by fortimanager_mcp |
+| `mcp_common` | **Complete** | Shared input validation, sanitized errors (`safe_error` for tools; `public_message` / `internal_error` for web routes, so no exception text or traceback reaches a response), and log masking used by fortimanager_mcp |
 | `netbrain_mcp` | **Planned** | Automated path discovery — blocked on NetBrain API access |
 
 ### planner/ (deterministic core)

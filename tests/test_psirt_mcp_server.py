@@ -479,3 +479,56 @@ def test_render_psirt_report_size_guard(monkeypatch):
     monkeypatch.setattr(server, "_psirt_config", lambda: {"max_inline_report_bytes": 500})
     result = server.render_psirt_report(advisory_id="FG-IR-24-777", detail="all")
     assert "error" in result and "/api/psirt/FG-IR-24-777/report" in result["error"]
+
+
+# --- error text that reaches callers (and the HTTP download route) ----------
+
+def test_render_failure_returns_fixed_message_and_logs_details(monkeypatch, caplog):
+    _seed_fleet_cache()
+    sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+    import render_report
+
+    def _boom(*_a, **_kw):
+        raise RuntimeError("/opt/4tanalyst/scripts/templates/psirt.html: internal detail")
+
+    monkeypatch.setattr(render_report, "render_psirt_html", _boom)
+    with caplog.at_level("ERROR", logger="psirt_mcp"):
+        result = server.build_report(advisory_id="FG-IR-24-777")
+    assert result == {"error": "Report rendering failed. Details are in the server log."}
+    assert "internal detail" in caplog.text
+
+
+def test_payload_validation_message_is_shown_without_exception_type():
+    result = server.build_report(assessment={"plan_type": "psirt_advisory"})
+    assert "error" in result
+    assert "PayloadError" not in result["error"]
+    assert result["error"].strip()
+
+
+def test_extra_fmg_clients_use_each_entrys_own_host_and_key(monkeypatch):
+    from fortimanager_mcp import client as fmg_client_mod
+
+    built = []
+
+    class _FakeClient:
+        def __init__(self, primary_host, primary_key, **_kw):
+            built.append((primary_host, primary_key))
+
+        def login(self):
+            return None
+
+    monkeypatch.setattr(fmg_client_mod, "FortiManagerClient", _FakeClient)
+    monkeypatch.setattr(server, "_load_credentials", lambda: {"fortimanager": {"hosts": [
+        {"host": "fmg-primary.example.test", "api_key": "k-primary"},
+        {"host": "fmg-backup1.example.test", "api_key": "k-backup1"},
+        {"host": "fmg-nokey.example.test", "api_key": ""},
+        {"host": "", "api_key": "k-nohost"},
+        {"host": "fmg-backup2.example.test", "api_key": "k-backup2"},
+    ]}})
+    extra = server._build_extra_fmg_clients()
+    assert built == [("fmg-backup1.example.test", "k-backup1"),
+                     ("fmg-backup2.example.test", "k-backup2")]
+    assert [label for label, _ in extra] == [
+        "FortiManager (backup 1: fmg-backup1.example.test)",
+        "FortiManager (backup 2: fmg-backup2.example.test)",
+    ]
