@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Unreleased] — 2026-12-18
+
+### Security
+
+#### No exception text in admin and report-download responses (CodeQL `py/stack-trace-exposure`)
+- **`mcp_common/errors.py`** gains `public_message(exc, fallback)`, which returns the sentence an app-raised error was written with (never the exception type, repr or traceback), and `internal_error(logger, message, exc)`, which logs the full exception server-side and returns a fixed sentence ending "Details are in the server log."
+- The admin user API (`POST /api/admin/users`, `DELETE /api/admin/users/{username}`, `PUT /api/admin/users/{username}/password`) now builds its `detail` with `public_message` instead of `str(e)`. The messages are the same app-written sentences; a missing user now reads `User 'ghost' not found.` without the extra pair of quotes `str(KeyError)` used to add.
+- PSIRT report rendering (`build_report`, used by the `render_psirt_report` tool and `GET /api/psirt/{advisory_id}/report`) no longer returns `render failed: <exception text>`. A render failure is logged with its traceback under `psirt_mcp` and the caller gets `Report rendering failed. Details are in the server log.` Payload validation messages, written by `scripts/render_report.py`, are still shown.
+
+#### FortiManager backup-host loop no longer looks like it logs the API key (CodeQL `py/clear-text-logging-sensitive-data`)
+- `psirt_mcp/server.py` `_build_extra_fmg_clients` unpacked `(host, api_key)` pairs out of `enumerate()`, which static analysis could not tell apart, so the host name that `FortiManagerClient.login()` logs ("API key verified against <host>", "<host> auth/connection failed") was reported as the API key. Nothing logged the key: the request's `Authorization` header is never logged and error messages carry only the host and the FortiManager status. The loop now keeps each host entry as its config dict and reads `api_key` only where it is handed to the client. Hosts missing a name or a key are still skipped.
+
+### Tests
+- `tests/test_mcp_common_errors.py`, `tests/test_admin_routes.py`, `tests/test_psirt_mcp_server.py` and `tests/test_usage_endpoint.py` cover the new helpers, the admin API messages, a render failure through the tool and the download route (fixed message out, details in the log), and that each backup FortiManager client gets its own host and key.
+
+### Not changed
+- Three CodeQL `py/incomplete-url-substring-sanitization` results remain in tests (`tests/test_fqdn_matching.py`, `tests/test_policy_sanitize_scrub.py`, `tests/test_render_report.py`). Each is an `assert "<fqdn>" in <list, set or generated config>` check in a unit test, not URL sanitization, so they are false positives and were left as they are.
+
+---
+
 ## [Unreleased] — 2026-12-16
 
 ### Added
