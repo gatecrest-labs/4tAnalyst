@@ -5,42 +5,34 @@
       "inputSchema": {
         "properties": {
           "dst": {
-            "title": "Dst",
             "type": "string"
           },
           "dst_group": {
             "default": "",
-            "title": "Dst Group",
             "type": "string"
           },
           "firewalls": {
             "items": {
               "type": "string"
             },
-            "title": "Firewalls",
             "type": "array"
           },
           "justification": {
             "default": "",
-            "title": "Justification",
             "type": "string"
           },
           "service": {
-            "title": "Service",
             "type": "string"
           },
           "src": {
-            "title": "Src",
             "type": "string"
           },
           "src_group": {
             "default": "",
-            "title": "Src Group",
             "type": "string"
           },
           "ticket_id": {
             "default": "",
-            "title": "Ticket Id",
             "type": "string"
           }
         },
@@ -50,7 +42,6 @@
           "service",
           "firewalls"
         ],
-        "title": "plan_changeArguments",
         "type": "object"
       },
       "name": "plan_change"

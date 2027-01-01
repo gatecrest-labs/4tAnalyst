@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Unreleased] — 2026-12-31
+
+### Dependencies
+- **MCP SDK 2.4.1 and PyYAML 6.0.5** (Dependabot PRs #116, #117, #118). `feedback_mcp` now needs `mcp[cli]>=2.4.1` and `pyyaml>=6.0.5`; `planner` needs `pyyaml>=6.0.5`. The MCP release carries security fixes for its HTTP transport (see the Dec 26 review).
+- **`constraints.txt` moves the matching pins** (`mcp`, `mcp-types` 2.4.1, `pyyaml` 6.0.5). The Dependabot PRs failed CI on their own because pip couldn't satisfy the new floors against the old pins.
+- **`evals/mocks/4tanalyst/_tools.json` regenerated** with `scripts/sync_eval_mocks.py`: MCP 2.4.1 no longer puts `title` fields in tool schemas. Tool behaviour is unchanged.
+
 ## [Unreleased] — 2026-12-18
 
 ### Security
