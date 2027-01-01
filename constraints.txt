@@ -71,7 +71,7 @@ markdown-it-py==4.2.0
     # via rich
 markupsafe==3.0.4
     # via jinja2
-mcp==2.3.0
+mcp==2.4.1
     # via
     #   feedback-mcp (feedback_mcp/pyproject.toml)
     #   fortimanager-mcp (fortimanager_mcp/pyproject.toml)
@@ -81,7 +81,7 @@ mcp==2.3.0
     #   psirt-mcp (psirt_mcp/pyproject.toml)
     #   standards-mcp (standards_mcp/pyproject.toml)
     #   zone-mcp (zone_mcp/pyproject.toml)
-mcp-types==2.3.0
+mcp-types==2.4.1
     # via mcp
 mdurl==0.1.2
     # via markdown-it-py
@@ -105,14 +105,16 @@ pydantic-core==2.50.2
 pygments==2.21.0
     # via rich
 pyjwt==2.15.1
-    # via mcp
+    # via
+    #   fwanalyst-server (fwanalyst_server/pyproject.toml)
+    #   mcp
 python-dotenv==1.2.4
     # via mcp
 python-multipart==0.0.32
     # via
     #   fwanalyst-server (fwanalyst_server/pyproject.toml)
     #   mcp
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via
     #   feedback-mcp (feedback_mcp/pyproject.toml)
     #   fortimanager-mcp (fortimanager_mcp/pyproject.toml)
